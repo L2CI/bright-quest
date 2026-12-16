@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Beast Chess · Bright Quest</title>
+    <meta name="theme-color" content="#0b3537" />
+    <meta
+      name="description"
+      content="Lead a team of tiny T. rexes, a tiger queen and a mammoth king in a 3D chess match. Play the computer for free. No login needed."
+    />
+    <meta property="og:title" content="Beast Chess · Bright Quest" />
+    <meta
+      property="og:description"
+      content="Can your T. rexes protect the mammoth king? Play free against the computer."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:url"
+      content="https://bright-quest.pages.dev/beast-chess/"
+    />
+    <meta
+      property="og:image"
+      content="https://bright-quest.pages.dev/beast-chess/assets/share.jpg"
+    />
+    <link rel="icon" href="assets/wk.webp" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true">
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M4 10h10a6 6 0 1 1 0 12h-3M10 4l-6 6 6 6" />
+      </symbol>
+      <symbol id="i-hint" viewBox="0 0 24 24">
+        <path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4" />
+      </symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24">
+        <path d="M4 5h16M4 12h16M4 19h16" />
+      </symbol>
+      <symbol id="i-full" viewBox="0 0 24 24">
+        <path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6" />
+      </symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14" />
+      </symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="M5 5l14 14M5 19 19 5" />
+      </symbol>
+    </svg>
+    <main>
+      <img
+        id="logo"
+        src="assets/logo.webp"
+        alt="Beast Chess"
+        width="512"
+        height="512"
+      />
+      <div id="tools">
+        <button id="sound" aria-label="Mute sound" title="Mute sound">
+          <svg><use href="#i-sound" /></svg>
+        </button>
+        <button id="full" aria-label="Full screen" title="Full screen">
+          <svg><use href="#i-full" /></svg>
+        </button>
+      </div>
+      <div id="table">
+        <canvas id="stage" aria-hidden="true"></canvas>
+        <div
+          id="board"
+          role="group"
+          aria-label="Chessboard. Use arrows to choose a square and Enter to select or move."
+        ></div>
+        <div class="coordinates" id="files" aria-hidden="true"></div>
+        <div class="coordinates" id="ranks" aria-hidden="true"></div>
+        <p class="loading" id="loading">Waking the beasts…</p>
+        <noscript>Switch on JavaScript to play Beast Chess.</noscript>
+      </div>
+      <div id="rival" class="player">
+        <img alt="" />
+        <div><strong>Computer</strong><small></small></div>
+      </div>
+      <div id="human" class="player">
+        <img alt="" />
+        <div><strong>You</strong><small></small></div>
+      </div>
+      <div id="actions">
+        <button id="undo" disabled>
+          <svg><use href="#i-undo" /></svg>Undo
+        </button>
+        <button id="hint">
+          <svg><use href="#i-hint" /></svg>Hint
+        </button>
+        <button id="menu">
+          <svg><use href="#i-menu" /></svg>Menu
+        </button>
+      </div>
+      <div id="message" role="status" hidden></div>
+      <div id="announce" class="sr" aria-live="polite"></div>
+    </main>
+    <dialog id="panel" aria-labelledby="title">
+      <div id="dialogbar">
+        <h1 id="title"></h1>
+        <button id="close" aria-label="Close">
+          <svg><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <div id="details"></div>
+    </dialog>
+    <script type="module" src="game.js"></script>
+  </body>
+</html>

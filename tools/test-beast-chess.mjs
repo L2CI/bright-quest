@@ -1,0 +1,117 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Chess } from "../beast-chess/assets/chess.js";
+import {
+  square,
+  index,
+  restore,
+  save,
+  takeTurn,
+  rewind,
+  result,
+  castleRook,
+  captureSquare,
+} from "../beast-chess/match.js";
+import { pick } from "../beast-chess/opponent.js";
+test("playing either colour maps all 64 squares to the correct side of the board", () => {
+  for (const side of ["w", "b"])
+    for (let i = 0; i < 64; i++) assert.equal(index(square(i, side), side), i);
+  assert.equal(square(0, "w"), "a8");
+  assert.equal(square(0, "b"), "h1");
+});
+test("standard chess opening, pawn steps and legal move generation", () => {
+  const g = new Chess();
+  assert.equal(g.perft(3), 8902);
+  assert.deepEqual(g.moves({ square: "e2" }).sort(), ["e3", "e4"]);
+  g.move("e4");
+  g.move("d5");
+  assert.deepEqual(g.moves({ square: "e4" }).sort(), ["e5", "exd5"]);
+});
+test("captures and both castling animations respect real squares and king safety", () => {
+  const g = new Chess();
+  for (const move of ["e4", "a5", "e5", "d5"]) g.move(move);
+  assert.equal(captureSquare(g.move("exd6")), "d5");
+  assert.equal(g.get("d5"), undefined);
+  const castle = new Chess("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+  assert.deepEqual(castleRook(castle.move("O-O")), ["h1", "f1"]);
+  assert.deepEqual(castleRook(castle.move("O-O-O")), ["a8", "d8"]);
+  const attacked = new Chess("4kr2/8/8/8/8/8/8/4K2R w K - 0 1");
+  assert.ok(!attacked.moves().includes("O-O"));
+});
+test("underpromotion and automatic end states", () => {
+  for (const promotion of "qrbn") {
+    const g = new Chess("8/P7/6k1/8/8/8/8/6K1 w - - 0 1");
+    g.move({ from: "a7", to: "a8", promotion });
+    assert.equal(g.get("a8").type, promotion);
+  }
+  assert.equal(
+    result(new Chess("7k/5K2/6Q1/8/8/8/8/8 b - - 0 1"), "w").text,
+    "Stalemate",
+  );
+  assert.equal(
+    result(new Chess("7k/5K2/8/8/8/8/8/8 b - - 0 1"), "w").title,
+    "It’s a draw!",
+  );
+  assert.equal(
+    result(new Chess("7k/5K2/8/8/8/8/8/4R3 b - - 100 65"), "w").text,
+    "Fifty-move rule",
+  );
+});
+test("computer chooses legal moves as either side at each level and can find checkmate", () => {
+  for (const l of [0, 1, 2]) {
+    const g = new Chess();
+    for (let i = 0; i < 4; i++) g.move(pick(g.fen(), l, () => 0.22));
+    const mate = new Chess();
+    for (const m of ["f3", "e5", "g4"]) mate.move(m);
+    mate.move(pick(mate.fen(), l, () => 0.83));
+    assert.equal(result(mate, "w")?.winner, "b");
+    assert.equal(pick(mate.fen(), l), null);
+  }
+});
+test("the same winner and title are shown from either seat", () => {
+  for (const [moves, winner] of [
+    [["f3", "e5", "g4", "Qh4#"], "b"],
+    [["e4", "e5", "Bc4", "Nc6", "Qh5", "Nf6", "Qxf7#"], "w"],
+  ]) {
+    const g = new Chess();
+    moves.forEach((m) => g.move(m));
+    for (const seat of ["w", "b"]) {
+      const end = result(g, seat);
+      assert.equal(end.winner, winner);
+      assert.equal(end.title, seat === winner ? "You win!" : "Computer wins");
+    }
+  }
+});
+test("game-only resume preserves history, repetition and undo as White or Black", () => {
+  const data = new Map([["other", "unrelated"]]);
+  global.localStorage = {
+    getItem: (k) => data.get(k),
+    setItem: (k, v) => data.set(k, v),
+  };
+  const m = restore();
+  for (const move of ["Nf3", "Nf6", "Ng1", "Ng8", "Nf3", "Nf6", "Ng1", "Ng8"])
+    takeTurn(m, move);
+  save(m);
+  const restored = restore();
+  assert.equal(result(restored.game, "w").text, "Same position three times");
+  rewind(restored);
+  assert.equal(restored.moves.length, 6);
+  assert.equal(restored.game.turn(), "w");
+  restored.side = "b";
+  rewind(restored);
+  assert.equal(restored.moves.length, 5);
+  rewind(restored);
+  assert.equal(restored.moves.length, 3);
+  assert.equal(data.get("other"), "unrelated");
+  assert.equal(data.size, 2);
+  global.localStorage = {
+    getItem() {
+      throw Error();
+    },
+    setItem() {
+      throw Error();
+    },
+  };
+  assert.deepEqual(restore().moves, []);
+  assert.equal(save(m), false);
+});
