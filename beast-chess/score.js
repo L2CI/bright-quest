@@ -8,6 +8,15 @@ export function score(settings) {
     bar = 0,
     next = 0;
   const hz = (n) => 440 * 2 ** ((n - 69) / 12);
+  const pending = new Set();
+  function track(node) {
+    pending.add(node);
+    node.onended = () => pending.delete(node);
+  }
+  function cancelMove() {
+    for (const node of pending) node.stop();
+    pending.clear();
+  }
   function sync() {
     if (!ac) return;
     fx.gain.setTargetAtTime(settings.effects ? 0.58 : 0, ac.currentTime, 0.024);
@@ -74,6 +83,7 @@ export function score(settings) {
     o.connect(env);
     env.connect(bus);
     o.start(at);
+    if (bus === fx) track(o);
     o.stop(at + length + 0.02);
   }
   function air(at, freq, duration, gain, end) {
@@ -92,6 +102,7 @@ export function score(settings) {
     eq.connect(env);
     env.connect(fx);
     src.start(at);
+    track(src);
     src.stop(at + duration);
   }
   function pluck(bus, at, n, vol, length) {
@@ -165,17 +176,30 @@ export function score(settings) {
     if (kind === "move") {
       const len = time / 1000,
         hit = m.captured,
+        strike = hit ? len / 2 : len,
         beats = m.piece === "p" && m.flags.includes("b") ? 2 : 1;
       const weight = { p: 138, k: 80, r: 91, b: 206, n: 119, q: 163 }[m.piece];
       for (let i = 0; i < beats; i++) {
-        let t = at + (len * (hit ? 0.46 : 0.8) * (i + 1)) / beats;
+        let t = at + (strike * (hit ? 0.46 : 0.8) * (i + 1)) / beats;
         tone(fx, t, weight, 0.21, 0.44, "sine", weight * 0.38);
         air(t, 560, 0.18, 0.26, 125);
       }
       if (m.piece === "n" || m.piece === "q") air(at, 300, 0.38, 0.2, 2700);
       if (hit) {
-        air(at + len * 0.32, 500, 0.28, 0.32, 3500);
-        const t = at + len * 0.54;
+        air(at + strike * 0.28, 500, 0.28, 0.32, 3500);
+        const t = at + strike * 0.49;
+        if (time > 200) {
+          for (let i = 0; i < 6; i++) {
+            const step = at + len * (0.405 + i * 0.071);
+            tone(fx, step, i % 2 ? 230 : 192, 0.09, 0.14, "sine", 70);
+            air(step, 750, 0.08, 0.09, 220);
+          }
+          [69, 74, 78, 81].forEach((n, i) =>
+            pluck(fx, at + len * (0.365 + 0.05 * i), n, 0.14, 0.67),
+          );
+          tone(fx, at + len * 0.95, 322, 0.2, 0.2, "sine", 90);
+          pluck(fx, at + len * 0.958, 86, 0.105, 0.41);
+        }
         if (m.piece === "k") {
           tone(fx, Math.max(at, t - 0.12), 212, 0.52, 0.18, "triangle", 423);
           tone(fx, Math.max(at, t - 0.09), 418, 0.49, 0.081, "sine", 604);
@@ -230,5 +254,5 @@ export function score(settings) {
       );
     }
   }
-  return { wake, sync, sound };
+  return { wake, sync, sound, cancelMove };
 }

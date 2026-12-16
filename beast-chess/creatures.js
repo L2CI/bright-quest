@@ -529,10 +529,10 @@ function build(type, side) {
   if (type === "b") {
     for (const s of sides)
       ball(
-        pose,
+        joint(pose, "foot" + s, 0.123 * s, 0.09, 0),
         "#f6a531",
-        0.123 * s,
-        0.048,
+        0,
+        -0.042,
         0.071,
         0.113,
         0.055,
@@ -592,6 +592,7 @@ export function createBeast(type, color) {
   const j = {};
   root.traverse((e) => {
     if (e.name) j[e.name] = e;
+    if (e.name.startsWith("foot")) e.userData.restY = e.position.y;
   });
   return { root, j, type, color, home: j.pose.rotation.y };
 }

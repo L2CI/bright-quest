@@ -1,6 +1,13 @@
 import * as T from "../cave-river-quest/vendor/three.module.js";
 import { createBeast } from "./creatures.js";
-import { index, square, castleRook, captureSquare } from "./match.js";
+import {
+  index,
+  square,
+  castleRook,
+  captureSquare,
+  growth,
+  energy,
+} from "./match.js";
 
 const PI = Math.PI,
   sin = Math.sin,
@@ -315,9 +322,16 @@ function makeFlourish(scene) {
     arc.children.slice(0, 3).forEach((b) => (b.material.opacity = sin(p * PI)));
   };
 }
-export function animateBeast(b, t, motion = 0, wave = 0, cheer = 0) {
+export function animateBeast(
+  b,
+  t,
+  motion = 0,
+  wave = 0,
+  cheer = 0,
+  gait = t * 17,
+) {
   const { j, type, home } = b,
-    walk = sin(t * 17) * motion,
+    walk = sin(gait) * motion,
     body = j.body;
   body.position.y = 0.012 * sin(t * 2.6) + Math.abs(walk) * 0.06;
   j.pose.rotation.y =
@@ -335,7 +349,11 @@ export function animateBeast(b, t, motion = 0, wave = 0, cheer = 0) {
     for (const k of [s, 2 * s]) {
       const leg = j["foot" + k];
       if (!leg) continue;
-      leg.rotation.x = walk * s * (Math.abs(k) === 1 ? 1 : -1) * 0.67;
+      const direction = s * (Math.abs(k) === 1 ? 1 : -1);
+      leg.rotation.x = walk * direction * 0.79;
+      leg.position.y =
+        leg.userData.restY +
+        Math.max(0, cos(gait) * direction) * motion * 0.092;
     }
     const arm = j["arm" + s];
     if (arm) {
@@ -393,6 +411,18 @@ export function makeStage(canvas, onLost) {
   const scene = new T.Scene(),
     w = frame.width / 2,
     h = frame.height / 2;
+  // A second pass lets short legs remain visible when crossing a busy row.
+  const parade = new T.Scene();
+  lights(parade);
+  renderer.autoClear = false;
+  function paint() {
+    renderer.clear();
+    renderer.render(scene, camera);
+    if (moving?.walker) {
+      renderer.clearDepth();
+      renderer.render(parade, camera);
+    }
+  }
   const camera = new T.OrthographicCamera(-w, w, h, -h, 0.1, 80);
   const offset = frame.top - (8.82 - 8) / 2;
   camera.position.set(0, 16 * sy, 16 * cos(pitch) - offset);
@@ -403,6 +433,75 @@ export function makeStage(canvas, onLost) {
     burst = makeBurst(scene, glow),
     flash = makeFlourish(scene),
     signature = makeSignature(scene, glow);
+  const sparkMap = canvasTexture(64, (g) => {
+    g.fillStyle = "#fff";
+    g.beginPath();
+    g.moveTo(32, 0);
+    for (let i = 0; i < 4; i++) {
+      g.quadraticCurveTo(34, 30, 64, 32);
+      g.translate(32, 32);
+      g.rotate(PI / 2);
+      g.translate(-32, -32);
+    }
+    g.fill();
+  });
+  const auraGeo = new T.RingGeometry(0.88, 1, 56).rotateX(-PI / 2);
+  const effects = new Map();
+  function powerEffect(b, wins, pulse, t) {
+    if (!wins) return;
+    const color = energy(wins);
+    if (!effects.has(color)) {
+      effects.set(color, {
+        band: new T.MeshBasicMaterial({ color, side: T.DoubleSide }),
+        shine: new T.SpriteMaterial({
+          map: glow,
+          color,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.6,
+          blending: T.AdditiveBlending,
+        }),
+        star: new T.SpriteMaterial({
+          map: sparkMap,
+          color,
+          transparent: true,
+          depthWrite: false,
+        }),
+      });
+    }
+    const mats = effects.get(color);
+    if (!b.aura) {
+      const band = new T.Mesh(auraGeo, mats.band);
+      band.position.y = 0.082;
+      const shine = new T.Sprite(mats.shine);
+      shine.position.set(0, 0.36, -0.28);
+      const stars = Array.from({ length: 10 }, () => new T.Sprite(mats.star));
+      b.root.add(band, shine, ...stars);
+      b.aura = { band, shine, stars };
+    }
+    const { band, shine, stars } = b.aura;
+    band.material = mats.band;
+    shine.material = mats.shine;
+    const radius = b.type === "p" ? 0.39 : 0.47;
+    band.scale.setScalar(radius + 0.018 * sin(4 * t) + 0.27 * pulse);
+    shine.scale.setScalar(1.35 + 0.09 * sin(5 * t) + pulse);
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i],
+        phase = (t * 0.46 + i * 0.36) % 1;
+      s.visible = i < Math.min(5, 2 + wins) || pulse > 0;
+      if (!s.visible) continue;
+      const angle = i * 2.4 + 2 * t;
+      s.material = mats.star;
+      s.scale.setScalar(
+        (0.045 + 0.123 * sin(PI * phase) + 0.12 * pulse) * (i < 5 ? 1 : pulse),
+      );
+      s.position.set(
+        cos(angle) * (radius + 0.21 * pulse),
+        0.2 + phase * (0.8 + 0.39 * pulse),
+        sin(angle) * (radius + 0.12 * pulse),
+      );
+    }
+  }
   const shadowGeometry = new T.PlaneGeometry(1.26, 1.15).rotateX(-PI / 2);
   const shadowMaterial = new T.MeshBasicMaterial({
     map: glow,
@@ -430,29 +529,71 @@ export function makeStage(canvas, onLost) {
     scene.add(m);
     marks.push(m);
   }
+  const table = canvas.parentElement;
   function resize() {
     if (stopped) return;
-    const width = canvas.clientWidth;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2, 1740 / width));
-    renderer.setSize(width, canvas.clientHeight, false);
-    renderer.render(scene, camera);
+    const rect = table.getBoundingClientRect(),
+      width = canvas.clientWidth,
+      height = canvas.clientHeight;
+    if (!rect.width || !width || !height) return;
+    const unit = rect.width / frame.width;
+    camera.right = (width * 0.5) / unit;
+    camera.left = -camera.right;
+    camera.top = (height * 0.5) / unit;
+    camera.bottom = -camera.top;
+    camera.updateProjectionMatrix();
+    // Convert the live bench in screen space to the camera's ground plane.
+    if (moving?.seat && moving.move.captured) {
+      const target = moving.seat.getBoundingClientRect();
+      const tools = document.getElementById("tools").getBoundingClientRect();
+      const centre = rect.left + rect.width * 0.5;
+      moving.end = {
+        gap:
+          tools.left > centre && target.bottom < tools.top
+            ? (tools.left - centre) / unit - 0.84
+            : null,
+        x:
+          (target.left + target.width * 0.5 - rect.left - rect.width * 0.5) /
+          unit,
+        z:
+          (target.top + target.height * 0.76 - rect.top - rect.height * 0.5) /
+            (sy * unit) -
+          offset -
+          0.105,
+        size: target.width / (unit * 1.27),
+      };
+    }
+    renderer.setPixelRatio(
+      Math.min(devicePixelRatio, 2, 2100 / Math.max(width, height)),
+    );
+    renderer.setSize(width, height, false);
+    draw(performance.now());
   }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
-  function set(game, player) {
+  observer.observe(table);
+  function set(game, player, powers) {
     side = player;
-    for (const b of pieces) scene.remove(b.root, b.shadow);
+    for (const b of pieces) {
+      b.root.removeFromParent();
+      scene.remove(b.shadow);
+    }
     pieces = [];
     moving = null;
+    const extended = canvas.classList.contains("journey");
+    canvas.classList.remove("journey");
     for (const p of game.board().flat().filter(Boolean)) {
       const b = createBeast(p.type, p.color);
+      b.wins = powers.get(p.square) || 0;
+      b.restScale = b.j.pose.scale.x;
       b.square = p.square;
       b.i = index(p.square, side);
       b.shadow = new T.Mesh(shadowGeometry, shadowMaterial);
       scene.add(b.shadow, b.root);
       pieces.push(b);
     }
-    draw(performance.now());
+    if (extended) resize();
+    else draw(performance.now());
   }
   function highlight(map, sel, winner, reduced) {
     selected = sel;
@@ -473,7 +614,8 @@ export function makeStage(canvas, onLost) {
     const m = moving?.move,
       p = m ? clamp((now - moving.start) / moving.time) : 0;
     const hit = m?.captured,
-      travel = motion ? smooth(clamp(p / (hit ? 0.57 : 0.91))) : 1;
+      beat = hit ? clamp(p * 2) : p,
+      travel = motion ? smooth(clamp(beat / (hit ? 0.62 : 0.91))) : 1;
     const dest = m ? coords(index(m.to, side)) : null;
     burst(0, 0, 0, false);
     flash(0, 0, 0);
@@ -481,7 +623,7 @@ export function makeStage(canvas, onLost) {
       m?.piece,
       m && coords(index(m.from, side)),
       dest,
-      hit && motion ? p : 0,
+      hit && motion ? beat : 0,
     );
     for (const b of pieces) {
       const active = m && m.from === b.square,
@@ -493,7 +635,13 @@ export function makeStage(canvas, onLost) {
         step = 0,
         spin = 0,
         size = 1,
-        cheer = 0;
+        cheer = 0,
+        pulse = 0,
+        grow = 0,
+        face = 0,
+        stroll = 0,
+        gait,
+        landing = 0;
       if (active || rook) {
         const [tx, tz] = active ? dest : coords(index(moving.rook[1], side));
         const length = Math.hypot(tx - x, tz - z),
@@ -507,12 +655,24 @@ export function makeStage(canvas, onLost) {
             : Math.abs(sin(travel * PI * Math.ceil(length))) * 0.155;
         if (motion && active) {
           if (hit) {
-            action = sin(PI * clamp((p - 0.39) / 0.39));
+            const prep = sin(PI * clamp(p / 0.115));
+            action = sin(PI * clamp((beat - 0.27) / 0.43));
+            size += 0.14 * action - 0.09 * prep;
+            x -= (0.11 * prep * (tx - coords(b.i)[0])) / length;
+            z -= (0.11 * prep * (tz - coords(b.i)[1])) / length;
             if (b.type === "q") y += stride * 0.32;
             if (b.type === "b" || b.type === "r")
-              spin = smooth(clamp((p - 0.29) / 0.46)) * PI * 2;
-            flash(x, z, (p - 0.32) / 0.44);
-            burst(x, z, (p - 0.54) / 0.46, true);
+              spin = smooth(clamp((beat - 0.24) / 0.46)) * PI * 2;
+            flash(x, z, (beat - 0.26) / 0.49);
+            burst(tx, tz, (beat - 0.48) / 0.52, true);
+            grow = smooth(clamp((p - 0.34) / 0.19));
+            pulse = sin(PI * clamp((p - 0.35) / 0.36));
+            cheer = sin(PI * clamp((p - 0.31) / 0.49));
+            const backRank = tz === -3.5;
+            if (backRank) z += 0.21 * pulse;
+            y += (backRank ? 0.09 : 0.29) * pulse;
+            size += (backRank ? 0.14 : 0.22) * pulse;
+            if (p > 0.53) burst(tx, tz, (p - 0.53) / 0.25, false);
           } else
             burst(x, z, travel < 0.5 ? travel * 2 : (travel - 0.5) * 2, false);
         }
@@ -521,11 +681,69 @@ export function makeStage(canvas, onLost) {
           step = 0;
         }
       } else if (victim) {
-        const q = motion ? smooth(clamp((p - 0.46) / 0.41)) : 1;
-        size = 1 - q;
-        spin = PI * 2 * q;
-        y += sin(q * PI) * 0.6;
-        x += sin(q * PI) * 0.42;
+        if (!motion || !moving.end) {
+          b.root.visible = b.shadow.visible = false;
+          continue;
+        }
+        if (p >= 0.225) {
+          if (!moving.walker) {
+            moving.walker = b;
+            parade.add(b.root);
+          }
+          const end = moving.end;
+          const recoil = clamp((p - 0.225) / 0.155);
+          const right = end.x > 3.95;
+          const leap = right ? 0.795 : 0.704;
+          const pace = clamp((p - 0.38) / (leap - 0.38));
+          const hop = clamp((p - leap) / (0.96 - leap));
+          const walk = 0.5 * (pace + smooth(pace));
+          // On phones, pass between the two controls above the board before
+          // turning towards the bench. Recompute this path on rotation.
+          const leaveX = right
+            ? Math.min(end.x - 0.35, 4.12)
+            : (end.gap ?? end.x);
+          const leaveZ = right
+            ? end.z + (z - end.z) * 0.28
+            : Math.max(-4.06, end.z + 0.46);
+          const startX = Math.min(3.72, x + 0.73);
+          const startZ = z + (z < 0 ? 0.49 : -0.49);
+          const distance = Math.hypot(leaveX - startX, leaveZ - startZ);
+          const angle = Math.atan2(leaveX - startX, leaveZ - startZ);
+          x =
+            T.MathUtils.lerp(x, startX, smooth(recoil)) +
+            (leaveX - startX) * walk +
+            (end.x - leaveX) *
+              smooth(end.gap === null ? hop : clamp((hop - 0.26) / 0.74));
+          z =
+            T.MathUtils.lerp(z, startZ, smooth(recoil)) +
+            (leaveZ - startZ) * walk +
+            (end.z - leaveZ) * smooth(hop);
+          stroll =
+            smooth(clamp((p - 0.31) / 0.09)) *
+            (1 - smooth(clamp((p - leap + 0.02) / 0.13)));
+          face = angle;
+          gait =
+            walk *
+            PI *
+            2 *
+            Math.max(2, Math.min(4, Math.round(distance * 0.62)));
+          step = 1.18 * stroll;
+          y +=
+            (z < -3.2 ? 0.21 : 0.52) * sin(recoil * PI) +
+            0.063 * Math.abs(sin(gait)) * stroll +
+            0.43 * sin(PI * hop);
+          spin = -0.28 * sin(PI * recoil);
+          landing = sin(PI * clamp((p - 0.93) / 0.07));
+          size = T.MathUtils.lerp(
+            1 - 0.13 * walk,
+            end.size / (b.type === "p" ? 0.919 : 0.865),
+            smooth(hop),
+          );
+          b.j.base.scale.setScalar(1 - smooth(recoil) + smooth(hop));
+          b.j.pose.position.y = 0.156 * b.j.base.scale.x;
+          b.shadow.visible = p < leap && Math.abs(z) < 4.05;
+          if (p > 0.92) burst(end.x, end.z, (p - 0.92) / 0.08, false);
+        }
       } else if (!m && selected === b.square) {
         y += 0.095 + 0.023 * sin(t * 6);
         cheer = 0.45;
@@ -533,19 +751,41 @@ export function makeStage(canvas, onLost) {
         cheer = 1;
         y += motion ? Math.abs(sin(t * 5 + b.i)) * 0.19 : 0;
       }
+      if (active && hit && z < -3) y = Math.min(y, 0.14 + (z + 3.5) * 1.35);
       b.root.position.set(x, y, z + 0.105);
       b.root.rotation.y = spin;
       b.root.scale.setScalar(size * (b.type === "p" ? 0.919 : 0.865));
+      b.root.scale.y *= 1 - 0.11 * landing;
+      const wins = b.wins + (grow > 0 ? 1 : 0);
+      let scale = T.MathUtils.lerp(growth(b.wins), growth(wins), grow);
+      if (victim)
+        scale = T.MathUtils.lerp(scale, 1, smooth(clamp((p - 0.26) / 0.18)));
+      b.j.pose.scale.setScalar(b.restScale * scale);
+      powerEffect(b, wins, pulse, t);
+      if (victim && b.aura && p > 0.32) {
+        b.aura.band.visible = b.aura.shine.visible = false;
+        for (const s of b.aura.stars) s.visible = false;
+      }
       b.shadow.position.set(x + 0.055, 0.017, z + 0.135);
       b.shadow.scale.setScalar(0.945 * size * Math.max(0.38, 1 - y * 0.33));
-      animateBeast(b, t + b.i * 0.77, step, action, cheer);
+      animateBeast(b, t + b.i * 0.77, step, action, cheer, gait);
+      if (victim) {
+        b.j.pose.rotation.y = T.MathUtils.lerp(
+          b.j.pose.rotation.y,
+          face,
+          stroll,
+        );
+        b.j.pose.rotation.x += 0.28 * stroll;
+        b.j.head.rotation.x += 0.23 * stroll + 0.16 * landing;
+        b.j.body.rotation.z += 0.1 * sin(gait || 0) * stroll;
+      }
       if (active && motion)
         b.j.pose.rotation.y +=
           sin(travel * PI) *
           Math.atan2(dest[0] - coords(b.i)[0], dest[1] - coords(b.i)[1]) *
           0.48;
     }
-    renderer.render(scene, camera);
+    paint();
   }
   let last = -Infinity,
     raf;
@@ -561,14 +801,19 @@ export function makeStage(canvas, onLost) {
   return {
     set,
     highlight,
-    play(move, time) {
+    play(move, time, seat) {
       moving = {
         move,
+        seat,
         start: performance.now(),
         time,
         victim: captureSquare(move),
         rook: castleRook(move),
       };
+      if (move.captured && motion) {
+        canvas.classList.add("journey");
+        resize();
+      }
     },
     stop() {
       stopped = true;

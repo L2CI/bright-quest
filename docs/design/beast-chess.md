@@ -13,3 +13,12 @@ A sunlit jungle valley frames an oversized, gilded 3D board. A player should imm
 5. Test rules and play against the computer, inspect real frames and listen to sound. Verify public access, no learner writes and the live share link after GitHub and Cloudflare deployment.
 
 The existing 3D Chess game on Funbrain was a reference for expressive pieces. Artwork, characters, animation and soundtrack here are original. The avatar choices for rook, knight and bishop are design decisions.
+
+## Captures and growth
+
+The main moment for a young player is seeing the victorious creature stretch up with a burst of stars as its opponent steps off its pedestal and walks away. Keep both readable, even with two crowded rows between the capture and the bench.
+
+- Over 2.25 seconds the attacker winds up, makes contact, then grows. The defeated piece turns with a short hop, walks towards the edge and lands on the bench. Chimes accompany the growth, with footsteps and a soft landing sound.
+- Each win adds one star to that creature. Its body grows by about 18%, then 27% in total, approaching 35% at higher counts. Its glow changes from gold to turquoise and then violet. The base and the clickable squares stay fixed. No change to legal moves or computer evaluation.
+- The bench shows the latest arrival on the right. In portrait layouts it sits above the right side of the board. Open the bench to see all captured creatures in team order.
+- Replaying existing moves reconstructs the roster and stars, including en passant, promotion, reload and undo. There is no new storage key. Reduced motion goes straight to the result, and illustrated mode provides an animated alternative when WebGL is unavailable.

@@ -4,10 +4,14 @@ The public entry point is [/beast-chess/](https://bright-quest.pages.dev/beast-c
 
 ## Pre-release checks
 
-- `node tools/test-beast-chess.mjs` passed 7 tests covering board orientation, move generation, special moves, end states, computer play, winner messages and saved history.
+- `node tools/test-beast-chess.mjs` passed 9 tests covering board orientation, move generation, special moves, end states, computer play, winner messages, saved history and capture counts carried through promotion.
 - `node tools/test-pages-private-routes.mjs` passed 145 path checks and 141 checks against the compiled Pages runtime.
-- `node tools/qa-beast-chess.mjs` passed 45 checks in Chrome with software WebGL. The 12 viewport sizes include portrait and landscape phones, tablets and desktop. Checks cover moving, capturing, undo during the computer turn, hints, changing sides, special moves, checkmate, sound controls, full screen, share URL, exit destination and a playable illustrated fallback. Other stored data survived. No browser errors or learner writes were recorded.
+- `node tools/qa-beast-chess.mjs` passed 68 checks in Chrome with software WebGL. The 16 viewport sizes include portrait and landscape phones, tablets and desktop. Checks cover moving, capturing, undo during the computer turn, hints, changing sides, special moves, checkmate, sound controls, full screen, share URL, exit destination and a playable illustrated fallback. Other stored data survived. No browser errors or learner writes were recorded.
 - Reviewed screenshots and the recorded sound mix. Fixed the result title when playing Black and removed a renderer error in browsers without WebGL before the passing run.
+
+## Capture update
+
+Inspected contact, growth, walk and landing frames in the original 3D scene. Moved the portrait exit path between controls and lowered back-rank jumps. Tested restored games, the full bench and Undo during a walk. Also checked the illustrated mode and reduced motion. A recorded capture in Chrome peaked at about −9 dBFS.
 
 ## Live verification
 

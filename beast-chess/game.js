@@ -13,6 +13,9 @@ import {
   levels,
   captureSquare,
   castleRook,
+  captureRecord,
+  energy,
+  growth,
 } from "./match.js";
 const $ = (id) => document.getElementById(id);
 let match = restore(),
@@ -26,6 +29,7 @@ let match = restore(),
   timer,
   turn = 0;
 let last = match.game.history({ verbose: true }).at(-1),
+  record,
   outcome = result(match.game, match.side);
 const board = $("board"),
   panel = $("panel"),
@@ -123,9 +127,50 @@ for (let i = 0; i < 64; i++) {
 function focus(i) {
   cells.forEach((cell, n) => (cell.tabIndex = i === n ? 0 : -1));
 }
-function renderBoard() {
+const bench = $("bench"),
+  rest = $("rest");
+function portrait(piece) {
+  const node = document.createElement("img");
+  node.src = img(piece.color, piece.type);
+  node.alt = team(piece.color) + " " + names[piece.type];
+  node.draggable = false;
+  return node;
+}
+function renderBench(arriving = false, landed = false) {
+  const count = record.bench.length,
+    latest = record.bench.at(-1);
+  bench.hidden = !count && !arriving;
+  bench.disabled = arriving;
+  bench.classList.toggle("arriving", arriving);
+  bench.classList.toggle("landed", landed);
+  $("total").textContent = count || "";
+  bench.setAttribute("aria-label", "See all captured creatures, " + count);
+  if (arriving || !count) rest.replaceChildren();
+  else rest.replaceChildren(portrait(latest));
+}
+bench.onclick = () => {
+  if (busy || !record.bench.length) return;
+  dialog("On the bench", "");
+  for (const color of [enemy(), match.side]) {
+    const teamPieces = record.bench.filter((p) => p.color === color);
+    if (!teamPieces.length) continue;
+    const label = document.createElement("h2");
+    label.textContent = team(color) + " · " + teamPieces.length;
+    const lineup = document.createElement("div");
+    lineup.className = "lineup";
+    lineup.append(...teamPieces.map(portrait));
+    details.append(label, lineup);
+  }
+  details.insertAdjacentHTML(
+    "beforeend",
+    button("board", "Back to board", "primary"),
+  );
+};
+function renderBoard(landed = false) {
   const game = match.game;
-  if (stage) stage.set(game, match.side);
+  record = captureRecord(game.history({ verbose: true }));
+  renderBench(false, landed);
+  if (stage) stage.set(game, match.side, record.power);
   $("files").innerHTML = Array.from(
     { length: 8 },
     (_, i) => "<span>" + square(i, match.side)[0] + "</span>",
@@ -139,6 +184,16 @@ function renderBoard() {
       sq = square(i, match.side),
       p = game.get(sq);
     cell.dataset.square = sq;
+    const wins = record.power.get(sq) || 0;
+    if (wins) {
+      cell.dataset.power = wins;
+      cell.style.setProperty("--scale", growth(wins));
+      cell.style.setProperty("--energy", energy(wins));
+    } else {
+      delete cell.dataset.power;
+      cell.style.removeProperty("--scale");
+      cell.style.removeProperty("--energy");
+    }
     cell.className =
       "cell" +
       (((i % 8) + Math.floor(i / 8)) % 2 ? " dark" : "") +
@@ -149,12 +204,16 @@ function renderBoard() {
           : "") +
         '<span class="badge" aria-hidden="true">' +
         icons[p.type] +
-        "</span>"
+        "</span>" +
+        (wins
+          ? '<span class="power" aria-hidden="true">' + wins + "</span>"
+          : "")
       : "";
     const description = p
       ? team(p.color) + " " + names[p.type] + " · " + roles[p.type]
       : "Empty";
-    cell.dataset.desc = description + " " + sq;
+    cell.dataset.desc =
+      description + " " + sq + (wins ? ", power " + wins : "");
   }
   for (const [id, c] of [
     ["human", match.side],
@@ -256,7 +315,12 @@ function select(s, explain = true) {
   const piece = current(s);
   if (explain) {
     audio.sound("pick");
-    const label = names[piece.type] + " · " + roles[piece.type];
+    const wins = record.power.get(s);
+    const label =
+      names[piece.type] +
+      " · " +
+      roles[piece.type] +
+      (wins ? " · ★" + wins : "");
     if (!options.length)
       toast(
         match.game.isCheck()
@@ -356,6 +420,7 @@ window.addEventListener("keydown", (ev) => {
   }
 });
 function invalidate() {
+  audio.cancelMove();
   turn++;
   clearTimeout(timer);
   worker?.terminate();
@@ -369,12 +434,14 @@ function play(move) {
   const m = takeTurn(match, move);
   save(match);
   busy = true;
+  const wins = (record.power.get(m.from) || 0) + Number(!!m.captured);
+  if (m.captured) renderBench(true);
   resetChoice();
   last = m;
   const length = media.matches
     ? 90
     : m.captured
-      ? 1110
+      ? 2250
       : m.piece === "n"
         ? 760
         : m.flags.includes("b")
@@ -390,7 +457,7 @@ function play(move) {
       "check",
     );
   stage?.highlight({}, null, null, media.matches);
-  stage?.play(m, length);
+  stage?.play(m, length, rest);
   const hidden = [
     m.from,
     m.to,
@@ -398,21 +465,23 @@ function play(move) {
     ...(castleRook(m) || []),
   ].filter(Boolean);
   for (const s of hidden) {
-    const el = pickCell(s).querySelector(".badge");
-    if (el) el.hidden = true;
+    for (const el of pickCell(s).querySelectorAll(".badge, .power"))
+      el.hidden = true;
   }
-  if (!stage) animateFallback(m, length);
+  if (!stage) animateFallback(m, length, wins);
   audio.sound("move", m, length);
   $("undo").disabled = match.moves.length <= (match.side === "w" ? 0 : 1);
   $("hint").disabled = true;
   const message =
     names[m.piece] +
-    (m.captured ? " takes " + names[m.captured] : " to " + m.to);
+    (m.captured
+      ? " takes " + names[m.captured] + " · ★" + wins
+      : " to " + m.to);
   say(message);
   timer = setTimeout(() => {
-    busy = false;
     outcome = result(match.game, match.side);
-    renderBoard();
+    busy = false;
+    renderBoard(!!m.captured);
     if (m.captured) toast(message, 1500);
     if (outcome) {
       audio.sound(outcome.winner === match.side ? "win" : "finish");
@@ -432,8 +501,85 @@ function play(move) {
     if (!isOurs() && !panel.open) computer();
   }, length);
 }
-function animateFallback(m, time) {
+function animateFallback(m, time, wins) {
   if (media.matches) return;
+  if (m.captured) {
+    const origin = pickCell(m.from),
+      victim = pickCell(captureSquare(m));
+    const a = origin.getBoundingClientRect(),
+      b = pickCell(m.to).getBoundingClientRect();
+    const at = victim.querySelector("img").getBoundingClientRect();
+    const target = rest.getBoundingClientRect();
+    const x = b.left - a.left,
+      y = b.top - a.top;
+    const dx = target.left + target.width / 2 - at.left - at.width / 2;
+    const dy = target.top + target.height / 2 - at.top - at.height / 2;
+    const size = target.width / at.width;
+    const tools = $("tools").getBoundingClientRect();
+    const above =
+      tools.left > window.innerWidth / 2 && target.bottom < tools.top;
+    const viaX = above
+      ? tools.left - at.width * 0.75 - at.left - at.width * 0.5
+      : dx * 0.81;
+    const viaY = above
+      ? tools.top - at.height * 0.35 - at.top - at.height * 0.5
+      : dy * 0.78;
+    const pose = (offset, x, y, scale, degrees = 0) => ({
+      offset,
+      transform: `translate(${x}px,${y}px) rotate(${degrees}deg) scale(${scale})`,
+    });
+    origin.classList.add("moving");
+    victim.classList.add("departing");
+    const boost = growth(wins) / growth(wins - 1);
+    origin
+      .querySelector("img")
+      .animate(
+        [
+          pose(0, 0, 0, 1),
+          pose(0.08, -0.05 * x, -0.05 * y, 0.91, -12),
+          pose(0.19, 0.58 * x, 0.58 * y - a.height * 0.32, 1.19, 11),
+          pose(0.29, x, y, 1.06),
+          pose(0.42, x, y, 1),
+          pose(0.55, x, y - a.height * 0.26, boost * 1.24, -6),
+          pose(0.69, x, y, boost),
+          pose(1, x, y, boost),
+        ],
+        { duration: time, fill: "forwards" },
+      );
+    const walk = [
+      pose(0, 0, 0, 1),
+      pose(0.23, 0, 0, 1),
+      pose(0.31, a.width * 0.4, -a.height * 0.38, 1, -20),
+    ];
+    for (let i = 0; i <= 10; i++) {
+      const u = i / 10,
+        hop = i % 2;
+      walk.push(
+        pose(
+          0.38 + 0.41 * u,
+          a.width * 0.44 * (1 - u) + viaX * u,
+          viaY * u - hop * a.height * 0.18,
+          1 + (size - 1) * u * 0.55,
+          hop ? 10 : -9,
+        ),
+      );
+    }
+    walk.push(
+      pose(
+        0.87,
+        viaX * 0.4 + dx * 0.6,
+        viaY * 0.4 + dy * 0.6 - a.height * 0.24,
+        size,
+        -9,
+      ),
+      pose(0.96, dx, dy, size),
+      pose(1, dx, dy, size),
+    );
+    victim
+      .querySelector("img")
+      .animate(walk, { duration: time, fill: "forwards" });
+    return;
+  }
   const paths = [[m.from, m.to], castleRook(m)].filter(Boolean);
   for (const [from, to] of paths) {
     const a = pickCell(from),
@@ -459,16 +605,6 @@ function animateFallback(m, time) {
       { duration: time, easing: "ease-in-out" },
     );
   }
-  if (m.captured)
-    pickCell(captureSquare(m))
-      .querySelector("img")
-      ?.animate(
-        [
-          { transform: "none", offset: 0.5 },
-          { transform: "scale(0) rotate(240deg)" },
-        ],
-        time,
-      );
 }
 function computer(isHint = false) {
   if (outcome || worker || busy || isHint !== isOurs() || panel.open) return;
@@ -590,20 +726,22 @@ function menu() {
 function teamList() {
   dialog(
     "Meet the beasts",
-    Object.keys(names)
-      .map(
-        (t) =>
-          '<div class="pair"><img src="' +
-          img(match.side, t) +
-          '" alt=""><div><b>' +
-          icons[t] +
-          " " +
-          names[t] +
-          "</b><p>" +
-          roles[t] +
-          "</p></div></div>",
-      )
-      .join("") + button("menu", "Back to menu"),
+    "<p>Win a capture to grow and earn a star. Stars don’t change chess moves.</p>" +
+      Object.keys(names)
+        .map(
+          (t) =>
+            '<div class="pair"><img src="' +
+            img(match.side, t) +
+            '" alt=""><div><b>' +
+            icons[t] +
+            " " +
+            names[t] +
+            "</b><p>" +
+            roles[t] +
+            "</p></div></div>",
+        )
+        .join("") +
+      button("menu", "Back to menu"),
   );
 }
 function promote(moves) {

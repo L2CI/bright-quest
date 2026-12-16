@@ -11,6 +11,9 @@ import {
   result,
   castleRook,
   captureSquare,
+  captureRecord,
+  growth,
+  energy,
 } from "../beast-chess/match.js";
 import { pick } from "../beast-chess/opponent.js";
 test("playing either colour maps all 64 squares to the correct side of the board", () => {
@@ -26,6 +29,53 @@ test("standard chess opening, pawn steps and legal move generation", () => {
   g.move("e4");
   g.move("d5");
   assert.deepEqual(g.moves({ square: "e4" }).sort(), ["e5", "exd5"]);
+});
+test("power travels with a single creature and transfers no points to its captor", () => {
+  const game = new Chess();
+  const history = ["e4", "d5", "exd5", "Qxd5", "Nc3", "Qa5", "b4", "Qxb4"].map(
+    (m) => game.move(m),
+  );
+  const { power, bench } = captureRecord(history);
+  assert.deepEqual([...power], [["b4", 2]]);
+  assert.deepEqual(bench, [
+    { color: "b", type: "p", power: 0 },
+    { color: "w", type: "p", power: 1 },
+    { color: "w", type: "p", power: 0 },
+  ]);
+  assert.deepEqual(
+    captureRecord(history.slice(0, -2)).power,
+    new Map([["a5", 1]]),
+  );
+  assert.deepEqual(captureRecord(history.slice(0, 2)), {
+    power: new Map(),
+    bench: [],
+  });
+  assert.ok(growth(1) > 1.15 && growth(2) > growth(1) && growth(15) <= 1.35);
+  assert.equal(new Set([1, 2, 3].map(energy)).size, 3);
+});
+test("promotion carries both captures into a dragon, en passant grows the right pawn", () => {
+  const game = new Chess();
+  const line = [
+    "a4",
+    "h5",
+    "a5",
+    "h4",
+    "a6",
+    "h3",
+    "axb7",
+    "hxg2",
+    "bxa8=N",
+  ].map((m) => game.move(m));
+  const record = captureRecord(line);
+  assert.equal(record.power.get("a8"), 2);
+  assert.equal(record.power.get("g2"), 1);
+  assert.equal(record.bench.at(-1).type, "r");
+  const ep = new Chess();
+  const record2 = captureRecord(
+    ["e4", "a5", "e5", "d5", "exd6"].map((m) => ep.move(m)),
+  );
+  assert.deepEqual([...record2.power], [["d6", 1]]);
+  assert.deepEqual(record2.bench, [{ color: "b", type: "p", power: 0 }]);
 });
 test("captures and both castling animations respect real squares and king safety", () => {
   const g = new Chess();

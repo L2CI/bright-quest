@@ -117,3 +117,37 @@ export function castleRook(m) {
   if (m.flags.includes("k")) return ["h" + m.from[1], "f" + m.from[1]];
   if (m.flags.includes("q")) return ["a" + m.from[1], "d" + m.from[1]];
 }
+
+// Replay the existing moves so older saves and undo get the same trophies.
+// Only powered pieces need an entry. Promotion keeps the pawn's record.
+export function captureRecord(history) {
+  const power = new Map(),
+    bench = [];
+  for (const move of history) {
+    let count = power.get(move.from) || 0;
+    power.delete(move.from);
+    const taken = captureSquare(move);
+    if (taken) {
+      bench.push({
+        color: move.color === "w" ? "b" : "w",
+        type: move.captured,
+        power: power.get(taken) || 0,
+      });
+      power.delete(taken);
+      count++;
+    }
+    if (count) power.set(move.to, count);
+    const rook = castleRook(move);
+    if (rook && power.has(rook[0])) {
+      power.set(rook[1], power.get(rook[0]));
+      power.delete(rook[0]);
+    }
+  }
+  return { power, bench };
+}
+
+// The first win has the largest effect. Even a very successful queen must
+// leave the pieces in neighbouring squares readable.
+export const growth = (wins) => 1 + 0.35 * (1 - Math.exp(-0.72 * wins));
+export const energy = (wins) =>
+  wins < 2 ? "#ffbd2c" : wins === 2 ? "#45faff" : "#d88aff";

@@ -113,11 +113,14 @@ async function turn(n) {
 }
 async function layout(width, height) {
   await page.setViewportSize({ width, height });
+  await page.evaluate(() =>
+    Promise.all(Array.from(document.images, (im) => im.decode())),
+  );
   await wait(230);
   const faults = await page.evaluate(() => {
     const els = [
       ...document.querySelectorAll(
-        "#logo,#human,#rival,#actions button,#tools button,#board",
+        "#logo,#human,#rival,#actions button,#tools button,#board,#bench",
       ),
     ].filter((e) => e.offsetWidth);
     const rect = (e) => e.getBoundingClientRect();
@@ -145,7 +148,9 @@ async function layout(width, height) {
     return issues;
   });
   if (faults.length) console.error(width, height, faults);
-  await snap("board-" + width);
+  await snap(
+    ((await page.locator("#bench").isVisible()) ? "power-" : "board-") + width,
+  );
   ok(
     !faults.length,
     width + "×" + height + " controls separate and inside viewport",
@@ -262,11 +267,18 @@ try {
   await page.locator("#menu").click();
   await snap("menu");
   // Inspect the OS share payload without opening a share sheet or sending anything.
-  await page.evaluate(() => Object.defineProperty(navigator, "share", {
-    value: async data => { window.shareData = data; }
-  }));
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "share", {
+      value: async (data) => {
+        window.shareData = data;
+      },
+    }),
+  );
   await button("share");
-  ok((await page.evaluate(()=>window.shareData?.url))===url, "Share includes the public URL alone");
+  ok(
+    (await page.evaluate(() => window.shareData?.url)) === url,
+    "Share includes the public URL alone",
+  );
   await button("team");
   ok((await page.locator(".pair").count()) === 6, "Meet all six beasts");
   await button("menu");
@@ -321,7 +333,12 @@ try {
     "Capture marked",
   );
   await click("d5");
-  await wait(308);
+  ok(
+    (await page.locator("#bench.arriving").isVisible()) &&
+      (await page.locator("#stage.journey").isVisible()),
+    "Walk to the bench starts with the capture",
+  );
+  await wait(465);
   await snap("capture");
   await turn(4);
   ok((await state()).moves[2] === "e4d5", "T. rex capture completed");
@@ -331,6 +348,63 @@ try {
   const sound = await page.evaluate(() => window.sample.split(",")[1]);
   await writeFile(new URL("sample.webm", out), Buffer.from(sound, "base64"));
   ok(sound.length > 4000, "Web Audio recorded from live signal path");
+  // Replay two wins by the same piece from a normal saved game. The first
+  // captured T. rex has a win of its own, which the tiger must not inherit.
+  const opening = ["e4", "d5", "exd5", "Qxd5", "Nc3", "Qa5", "b4", "Qxb4"];
+  await setGame(opening);
+  ok(
+    (await cell("b4").getAttribute("data-power")) === "2" &&
+      (await page.locator("#total").textContent()) === "3",
+    "Reload restores individual streaks and the bench",
+  );
+  for (const [w, h] of [
+    [1440, 900],
+    [1366, 768],
+    [1280, 720],
+    [1024, 768],
+    [820, 1180],
+    [844, 390],
+    [667, 375],
+    [568, 320],
+    [390, 844],
+    [375, 667],
+    [320, 568],
+    [412, 915],
+    [640, 710],
+    [768, 680],
+    [600, 600],
+    [1102, 1000],
+  ])
+    await layout(w, h);
+  await page.locator("#bench").click();
+  ok(
+    (await page.locator(".lineup img").count()) === 3,
+    "Both teams' captured pieces can be inspected",
+  );
+  await snap("lineup");
+  await button("board");
+  await page.locator("#undo").click();
+  await turn(6);
+  ok(
+    (await cell("a5").getAttribute("data-power")) === "1" &&
+      (await page.locator("#total").textContent()) === "2",
+    "Undo removes earned power and returns the captured piece",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setGame(opening.slice(0, -1), "b");
+  await click("a5");
+  await click("b4");
+  await wait(1150);
+  await snap("walking-phone");
+  await page.locator("#undo").click();
+  await wait(1300);
+  ok(
+    !(await page.locator(".journey,.arriving").count()) &&
+      (await page.locator("#total").textContent()) === "2" &&
+      (await cell("a5").getAttribute("data-power")) === "1",
+    "Undo during a walk cancels landing as Black",
+  );
+  await page.setViewportSize({ width: 1200, height: 782 });
   await setGame(["e4", "a5", "e5", "d5"]);
   await click("e5");
   await click("d6");
@@ -399,6 +473,15 @@ try {
     "A saved loss as Black displays correctly",
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await setGame(["e4", "d5"]);
+  await click("e4");
+  await click("d5");
+  await page.locator("#rest img").waitFor();
+  ok(
+    (await cell("d5").getAttribute("data-power")) === "1" &&
+      !(await page.locator(".journey").count()),
+    "Reduced motion skips the walk and preserves power",
+  );
   await setGame([]);
   await click("d2");
   await click("d4");
@@ -425,12 +508,26 @@ try {
   await click("d4");
   await turn(2);
   ok((await state()).moves[0] === "d2d4", "Fallback remains playable");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await setGame(["e4", "d5"]);
+  await click("e4");
+  await click("d5");
+  await wait(1100);
+  await snap("walking-fallback");
+  await page.locator("#rest img").waitFor();
+  ok(
+    (await cell("d5").getAttribute("data-power")) === "1" &&
+      (await page.locator("#total").textContent()) === "1",
+    "Illustrated mode lands the captured piece and grows the winner",
+  );
   await page.locator("#menu").click();
   // Stub only the destination shell, keeping authenticated app traffic out of this replay.
-  await page.route(origin + "/", r=>r.fulfill({contentType:"text/html",body:"<title>Portal</title>"}));
+  await page.route(origin + "/", (r) =>
+    r.fulfill({ contentType: "text/html", body: "<title>Portal</title>" }),
+  );
   await button("exit");
-  await page.waitForURL(origin+"/");
-  ok(page.url()===origin+"/", "Exit returns to the Bright Quest root");
+  await page.waitForURL(origin + "/");
+  ok(page.url() === origin + "/", "Exit returns to the Bright Quest root");
   ok(
     await page.evaluate(
       () => localStorage.getItem("existingGame") === "preserve",
