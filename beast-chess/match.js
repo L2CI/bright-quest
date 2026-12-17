@@ -151,3 +151,8 @@ export function captureRecord(history) {
 export const growth = (wins) => 1 + 0.35 * (1 - Math.exp(-0.72 * wins));
 export const energy = (wins) =>
   wins < 2 ? "#ffbd2c" : wins === 2 ? "#45faff" : "#d88aff";
+// Stars keep counting after the third form. No new field is needed in a save.
+export const form = (wins = 0) => Math.min(3, Math.max(0, wins));
+export function portraitPath(color, type, wins = 0) {
+  return "assets/" + color + type + (form(wins) || "") + ".webp";
+}

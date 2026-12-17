@@ -16,6 +16,8 @@ import {
   captureRecord,
   energy,
   growth,
+  portraitPath as img,
+  form,
 } from "./match.js";
 const $ = (id) => document.getElementById(id);
 let match = restore(),
@@ -40,7 +42,22 @@ const audio = (await import("./score.js")).score(match),
 const enemy = () => (match.side === "w" ? "b" : "w");
 const team = (side) => (side === "w" ? "White" : "Black");
 const isOurs = () => match.side === match.game.turn();
-const img = (c, t) => "assets/" + c + t + ".webp";
+const traits = {
+  p: ["Flame crest", "Ice horns", "Jewel spikes"],
+  n: ["Sun horns", "Ice wings", "Crystal crown"],
+  r: ["Neck spikes", "Ice plates", "Jewel collar"],
+  b: ["Golden plumes", "Ice armour", "Crystal crest"],
+  q: ["Spiked mane", "Ice fangs", "Jewel tiara"],
+  k: ["Gold guards", "Ice tusks", "Royal gems"],
+};
+const trait = (type, wins) => traits[type][form(wins) - 1];
+function kingPortrait(color) {
+  const king = match.game
+    .board()
+    .flat()
+    .find((p) => p?.type === "k" && p.color === color);
+  return img(color, "k", record.power.get(king?.square));
+}
 const say = (message) => {
   $("announce").textContent = message;
 };
@@ -131,8 +148,12 @@ const bench = $("bench"),
   rest = $("rest");
 function portrait(piece) {
   const node = document.createElement("img");
-  node.src = img(piece.color, piece.type);
-  node.alt = team(piece.color) + " " + names[piece.type];
+  node.src = img(piece.color, piece.type, piece.power);
+  node.alt =
+    team(piece.color) +
+    " " +
+    names[piece.type] +
+    (piece.power ? ", " + trait(piece.type, piece.power) : "");
   node.draggable = false;
   return node;
 }
@@ -200,7 +221,9 @@ function renderBoard(landed = false) {
       (p?.color === "b" ? " black" : "");
     cell.innerHTML = p
       ? (!stage
-          ? '<img src="' + img(p.color, p.type) + '" alt="" draggable="false">'
+          ? '<img src="' +
+            img(p.color, p.type, wins) +
+            '" alt="" draggable="false">'
           : "") +
         '<span class="badge" aria-hidden="true">' +
         icons[p.type] +
@@ -213,13 +236,16 @@ function renderBoard(landed = false) {
       ? team(p.color) + " " + names[p.type] + " · " + roles[p.type]
       : "Empty";
     cell.dataset.desc =
-      description + " " + sq + (wins ? ", power " + wins : "");
+      description +
+      " " +
+      sq +
+      (wins ? ", power " + wins + ", " + trait(p.type, wins) : "");
   }
   for (const [id, c] of [
     ["human", match.side],
     ["rival", enemy()],
   ]) {
-    $(id).querySelector("img").src = img(c, "k");
+    $(id).querySelector("img").src = kingPortrait(c);
   }
   update();
 }
@@ -385,7 +411,7 @@ board.addEventListener("pointermove", (ev) => {
     const p = current(chosen),
       ghost = document.createElement("img");
     ghost.className = "ghost";
-    ghost.src = img(p.color, p.type);
+    ghost.src = img(p.color, p.type, record.power.get(chosen));
     ghost.alt = "";
     ghost.width = cells[0].clientWidth * 1.2;
     document.body.append(ghost);
@@ -482,7 +508,11 @@ function play(move) {
     outcome = result(match.game, match.side);
     busy = false;
     renderBoard(!!m.captured);
-    if (m.captured) toast(message, 1500);
+    if (m.captured) {
+      const upgrade = trait(m.promotion || m.piece, wins);
+      toast(wins <= 3 ? "★" + wins + " " + upgrade + "!" : message, 1500);
+      if (wins <= 3) say(message + ". " + upgrade + "!");
+    }
     if (outcome) {
       audio.sound(outcome.winner === match.side ? "win" : "finish");
       toast(outcome.title, 1250);
@@ -531,21 +561,33 @@ function animateFallback(m, time, wins) {
     origin.classList.add("moving");
     victim.classList.add("departing");
     const boost = growth(wins) / growth(wins - 1);
-    origin
-      .querySelector("img")
-      .animate(
-        [
-          pose(0, 0, 0, 1),
-          pose(0.08, -0.05 * x, -0.05 * y, 0.91, -12),
-          pose(0.19, 0.58 * x, 0.58 * y - a.height * 0.32, 1.19, 11),
-          pose(0.29, x, y, 1.06),
-          pose(0.42, x, y, 1),
-          pose(0.55, x, y - a.height * 0.26, boost * 1.24, -6),
-          pose(0.69, x, y, boost),
-          pose(1, x, y, boost),
-        ],
-        { duration: time, fill: "forwards" },
-      );
+    // Keep the old art until contact, then grow the new form in place.
+    // Both images leave the DOM together on undo, restart or move completion.
+    const oldForm = origin.querySelector("img");
+    const newForm = oldForm.cloneNode();
+    newForm.src = img(m.color, m.piece, wins);
+    origin.append(newForm);
+    const strike = [
+      pose(0, 0, 0, 1),
+      pose(0.08, -0.05 * x, -0.05 * y, 0.91, -12),
+      pose(0.19, 0.58 * x, 0.58 * y - a.height * 0.32, 1.19, 11),
+      pose(0.29, x, y, 1.06),
+      pose(0.42, x, y, 1),
+      pose(0.55, x, y - a.height * 0.26, boost * 1.24, -6),
+      pose(0.69, x, y, boost),
+      pose(1, x, y, boost),
+    ];
+    for (const sprite of [oldForm, newForm])
+      sprite.animate(strike, { duration: time, fill: "forwards" });
+    const reveal = [
+      { opacity: 0, offset: 0.34 },
+      { opacity: 1, offset: 0.51 },
+    ];
+    newForm.animate(reveal, { duration: time, fill: "both" });
+    oldForm.animate(
+      reveal.map((f) => ({ ...f, opacity: 1 - f.opacity })),
+      { duration: time, fill: "both" },
+    );
     const walk = [
       pose(0, 0, 0, 1),
       pose(0.23, 0, 0, 1),
@@ -723,25 +765,47 @@ function menu() {
       "</div>",
   );
 }
-function teamList() {
+function teamList(color = match.side, stars = 0) {
   dialog(
     "Meet the beasts",
-    "<p>Win a capture to grow and earn a star. Stars don’t change chess moves.</p>" +
+    "<p>Each capture earns a star. The first three unlock new looks. Chess moves stay the same.</p>" +
+      '<div class="options forms" role="group" aria-label="Preview captures">' +
+      [0, 1, 2, 3]
+        .map(
+          (n) =>
+            '<button data-cmd="look' +
+            color +
+            n +
+            '" aria-pressed="' +
+            (n === stars) +
+            '">' +
+            (n ? "★ " + n : "Start") +
+            "</button>",
+        )
+        .join("") +
+      "</div>" +
       Object.keys(names)
         .map(
           (t) =>
             '<div class="pair"><img src="' +
-            img(match.side, t) +
+            img(color, t, stars) +
             '" alt=""><div><b>' +
             icons[t] +
             " " +
             names[t] +
             "</b><p>" +
             roles[t] +
+            (stars ? " · " + trait(t, stars) : "") +
             "</p></div></div>",
         )
         .join("") +
-      button("menu", "Back to menu"),
+      '<div class="options">' +
+      button("menu", "Back to menu") +
+      button(
+        "look" + (color === "w" ? "b" : "w") + stars,
+        "See " + team(color === "w" ? "b" : "w"),
+      ) +
+      "</div>",
   );
 }
 function promote(moves) {
@@ -753,7 +817,11 @@ function promote(moves) {
           button(
             "promote" + m.promotion,
             '<img alt="" src="' +
-              img(match.side, m.promotion) +
+              img(
+                match.side,
+                m.promotion,
+                (record.power.get(m.from) || 0) + Number(!!m.captured),
+              ) +
               '">' +
               names[m.promotion] +
               " · " +
@@ -770,7 +838,7 @@ function finish() {
   dialog(
     outcome.title,
     '<img class="winner" alt="" src="' +
-      img(pic, "k") +
+      kingPortrait(pic) +
       '"><p>' +
       outcome.text +
       "</p>" +
@@ -825,6 +893,13 @@ details.onclick = async (ev) => {
     return;
   }
   if (cmd === "team") return teamList();
+  if (cmd.startsWith("look")) {
+    teamList(cmd.at(-2), Number(cmd.at(-1)));
+    details
+      .querySelector('[data-cmd="' + cmd + '"]')
+      ?.focus({ preventScroll: true });
+    return;
+  }
   if (cmd === "menu") return menu();
   if (cmd === "share") {
     const url = new URL("./", location.href).href;

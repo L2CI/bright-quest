@@ -14,8 +14,62 @@ import {
   captureRecord,
   growth,
   energy,
+  portraitPath,
 } from "../beast-chess/match.js";
+import { createBeast, evolve } from "../beast-chess/creatures.js";
+import { readFileSync } from "node:fs";
 import { pick } from "../beast-chess/opponent.js";
+test("all six species on both teams change colour and sprout new features independently", () => {
+  for (const side of ["w", "b"])
+    for (const type of "pnrbqk") {
+      const hero = createBeast(type, side),
+        sibling = createBeast(type, side);
+      const original = sibling.dyed[0].material.color.getHex();
+      const colours = new Set([original]);
+      let unlocked = 0;
+      for (let stars = 1; stars <= 3; stars++) {
+        evolve(hero, stars - 0.5);
+        const sprouting = hero.additions.filter(
+          (g) => g.userData.unlock === stars,
+        );
+        assert.ok(
+          sprouting.length &&
+            sprouting.every((g) => g.visible && g.scale.x > 0 && g.scale.x < 1),
+        );
+        evolve(hero, stars);
+        const features = hero.additions.filter((g) => g.visible).length;
+        assert.ok(features > unlocked);
+        unlocked = features;
+        colours.add(hero.dyed[0].material.color.getHex());
+        assert.equal(sibling.dyed[0].material.color.getHex(), original);
+        assert.ok(!sibling.additions.some((g) => g.visible));
+      }
+      assert.equal(colours.size, 4);
+      evolve(hero, 15);
+      assert.equal(hero.form, 3);
+      evolve(hero, 0);
+      assert.equal(hero.dyed[0].material.color.getHex(), original);
+      assert.ok(hero.additions.every((g) => !g.visible));
+    }
+});
+test("every evolved form has distinct, local WebP art with the same upper limit as the model", () => {
+  const art = new Set();
+  for (const side of ["w", "b"])
+    for (const type of "pnrbqk") {
+      for (let level = 0; level <= 3; level++) {
+        const bytes = readFileSync(
+          new URL(
+            "../beast-chess/" + portraitPath(side, type, level),
+            import.meta.url,
+          ),
+        );
+        assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+        art.add(bytes.toString("base64"));
+      }
+      assert.equal(portraitPath(side, type, 15), portraitPath(side, type, 3));
+    }
+  assert.equal(art.size, 48);
+});
 test("playing either colour maps all 64 squares to the correct side of the board", () => {
   for (const side of ["w", "b"])
     for (let i = 0; i < 64; i++) assert.equal(index(square(i, side), side), i);

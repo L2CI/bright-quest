@@ -22,3 +22,16 @@ The main moment for a young player is seeing the victorious creature stretch up 
 - Each win adds one star to that creature. Its body grows by about 18%, then 27% in total, approaching 35% at higher counts. Its glow changes from gold to turquoise and then violet. The base and the clickable squares stay fixed. No change to legal moves or computer evaluation.
 - The bench shows the latest arrival on the right. In portrait layouts it sits above the right side of the board. Open the bench to see all captured creatures in team order.
 - Replaying existing moves reconstructs the roster and stars, including en passant, promotion, reload and undo. There is no new storage key. Reduced motion goes straight to the result, and illustrated mode provides an animated alternative when WebGL is unavailable.
+
+## Creature upgrades
+
+During the winner’s stretch the coat changes colour and new details emerge from the head, body and wing joints. Each piece has three permanent upgrades per game. Later captures still earn stars and a celebration. The base, chess symbol and team orientation stay the same. Open **Menu → Meet the beasts** to preview both teams at any stage without changing a game.
+
+| Creature | First capture | Second capture | Third capture |
+| --- | --- | --- | --- |
+| T. rex | Flame crest | Ice horns | Jewel spikes |
+| Brachiosaurus | Neck spikes | Ice plates | Jewel collar |
+| Dragon | Sun horns | Ice wings | Crystal crown |
+| Emperor penguin | Golden plumes | Ice armour | Crystal crest |
+| Tiger | Spiked mane | Ice fangs | Jewel tiara |
+| Mammoth | Gold guards | Ice tusks | Royal gems |

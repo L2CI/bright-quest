@@ -281,6 +281,31 @@ try {
   );
   await button("team");
   ok((await page.locator(".pair").count()) === 6, "Meet all six beasts");
+  const beforePreview = await state();
+  for (const color of ["w", "b"]) {
+    if (color === "b") await button("lookb3");
+    for (const tier of color === "w" ? [1, 2, 3] : [3, 2, 1, 0]) {
+      await button("look" + color + tier);
+      const art = await page
+        .locator(".pair img")
+        .evaluateAll(async (images) => {
+          await Promise.all(images.map((img) => img.decode()));
+          return images.map((img) => img.getAttribute("src"));
+        });
+      ok(
+        art.length === 6 &&
+          art.every(
+            (src) =>
+              src.startsWith("assets/" + color) &&
+              src.endsWith((tier || "") + ".webp"),
+          ),
+        "Preview six forms for " + color + " at " + tier + " stars",
+      );
+      if (tier === 3) await snap("evolution-" + color);
+    }
+  }
+  assert.deepEqual(await state(), beforePreview);
+  ok(true, "Preview does not affect the match");
   await button("menu");
   await button("level1");
   await button("music");
@@ -353,6 +378,10 @@ try {
   const opening = ["e4", "d5", "exd5", "Qxd5", "Nc3", "Qa5", "b4", "Qxb4"];
   await setGame(opening);
   ok(
+    (await cell("b4").getAttribute("aria-label")).includes("Ice fangs"),
+    "Saved tiger's second upgrade returns with its stars",
+  );
+  ok(
     (await cell("b4").getAttribute("data-power")) === "2" &&
       (await page.locator("#total").textContent()) === "3",
     "Reload restores individual streaks and the bench",
@@ -378,6 +407,10 @@ try {
     await layout(w, h);
   await page.locator("#bench").click();
   ok(
+    (await page.locator('.lineup img[src="assets/wp1.webp"]').count()) === 1,
+    "A captured creature keeps its earned features on the bench",
+  );
+  ok(
     (await page.locator(".lineup img").count()) === 3,
     "Both teams' captured pieces can be inspected",
   );
@@ -385,6 +418,10 @@ try {
   await button("board");
   await page.locator("#undo").click();
   await turn(6);
+  ok(
+    (await cell("a5").getAttribute("aria-label")).includes("Spiked mane"),
+    "Undo returns the tiger to its first form",
+  );
   ok(
     (await cell("a5").getAttribute("data-power")) === "1" &&
       (await page.locator("#total").textContent()) === "2",
@@ -427,6 +464,10 @@ try {
   await click("b7");
   await click("a8");
   await snap("promotion");
+  ok(
+    (await page.locator('.gallery img[src="assets/wn2.webp"]').count()) === 1,
+    "Promotion previews the dragon with both upgrades",
+  );
   ok(
     (await page.locator(".gallery button").count()) === 4,
     "All four promotion choices",
@@ -514,7 +555,15 @@ try {
   await click("d5");
   await wait(1100);
   await snap("walking-fallback");
+  ok(
+    (await page.locator('.moving img[src="assets/wp1.webp"]').count()) === 1,
+    "Illustrated capture animates into the first evolved portrait",
+  );
   await page.locator("#rest img").waitFor();
+  ok(
+    (await cell("d5").locator('img[src="assets/wp1.webp"]').count()) === 1,
+    "Illustrated mode keeps the T. rex crest after landing",
+  );
   ok(
     (await cell("d5").getAttribute("data-power")) === "1" &&
       (await page.locator("#total").textContent()) === "1",

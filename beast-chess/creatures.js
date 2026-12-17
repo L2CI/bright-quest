@@ -2,6 +2,7 @@
 // Each joint is batched once per species/side, then cloned for the army.
 import * as T from "../cave-river-quest/vendor/three.module.js";
 import { mergeGeometries } from "../cave-river-quest/vendor/examples/jsm/utils/BufferGeometryUtils.js";
+import { form } from "./match.js";
 
 const clay = new T.MeshPhongMaterial({
   vertexColors: true,
@@ -35,7 +36,8 @@ function part(g, c, geo, x = 0, y = 0, z = 0, ax = 0, ay = 0, az = 0) {
   geo.deleteAttribute("uv");
   const points = geo.attributes.position,
     colors = [],
-    base = new T.Color(c);
+    base = new T.Color(Array.isArray(c) ? "#ffffff" : c);
+  if (Array.isArray(c)) geo.userData.palette = c;
   let min = Infinity,
     max = -Infinity;
   for (let i = 0; i < points.count; i++) {
@@ -117,7 +119,19 @@ function batch(group) {
   for (const k of kids) batch(k);
   const parts = group.userData.parts;
   delete group.userData.parts;
-  if (parts.length) group.add(new T.Mesh(mergeGeometries(parts), clay));
+  // Give the coat its own material. Eyes, faces and team bases keep their
+  // original colours when a single animal changes form.
+  const batches = new Map();
+  for (const part of parts) {
+    const key = part.userData.palette;
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(part);
+  }
+  for (const [palette, geometry] of batches) {
+    const mesh = new T.Mesh(mergeGeometries(geometry), clay);
+    if (palette) mesh.userData.palette = palette;
+    group.add(mesh);
+  }
 }
 function eyes(g, x, y, z, size, side = 0) {
   for (const d of [-1, 1]) {
@@ -173,13 +187,305 @@ function crown(g, y, r, h, gem, queen) {
     r + 0.024,
   );
 }
+// The head, body and wings have separate joints. The new details stay
+// attached during walking, flight, the victory pose and a trip to the bench.
+function addRegalia(type, root, white) {
+  const head = root.getObjectByName("head"),
+    body = root.getObjectByName("body");
+  const sun = white ? "#ffad16" : "#ff7650",
+    frost = "#36eaff",
+    jewel = white ? "#902deb" : "#ff4fa2",
+    edge = white ? "#84302a" : "#352366";
+  function mount(parent, tier, x, y, z) {
+    const g = joint(parent, "", x, y, z);
+    g.userData.unlock = tier;
+    return g;
+  }
+  // Rounded, two-tone spines with a curved tip and a darker socket.
+  function spine(g, tint, x, y, z, width, tip = spark) {
+    ball(g, edge, 0, 0, 0, width * 1.04, width * 0.72, width * 0.97);
+    sweep(
+      g,
+      tint,
+      [
+        [0, 0, 0, width],
+        [x * 0.56, y * 0.46, z * 0.38, width * 0.72],
+        [x * 0.84, y * 0.76, z * 0.67, width * 0.42],
+        [x, y, z, 0.006],
+      ],
+      0.92,
+      8,
+    );
+    sweep(
+      g,
+      tip,
+      [
+        [x * 0.77, y * 0.69, z * 0.58, width * 0.49],
+        [x * 0.91, y * 0.87, z * 0.78, width * 0.25],
+        [x, y, z, 0.005],
+      ],
+      0.92,
+      8,
+    );
+  }
+  function brooch(g, radius) {
+    ball(g, gold, 0, 0, 0, radius, radius * 1.1, radius * 0.52);
+    part(
+      g,
+      jewel,
+      new T.OctahedronGeometry(radius * 0.83).scale(0.91, 1.12, 0.65),
+      0,
+      0,
+      radius * 0.31,
+    );
+    ball(
+      g,
+      spark,
+      -radius * 0.19,
+      radius * 0.27,
+      radius * 0.76,
+      radius * 0.14,
+      radius * 0.18,
+      radius * 0.1,
+    );
+  }
+  if (type === "p") {
+    // The hatchling's tiny ridge turns into a swept flame crest.
+    for (let i = 0; i < 3; i++) {
+      const g = mount(head, 1, 0, 0.22 - i * 0.05, 0.06 - i * 0.121);
+      spine(g, sun, 0, 0.245 - i * 0.035, -0.161, 0.09 - i * 0.01);
+    }
+    for (let s of [-1, 1]) {
+      spine(
+        mount(head, 2, s * 0.177, 0.135, 0.038),
+        frost,
+        s * 0.157,
+        0.224,
+        -0.108,
+        0.082,
+      );
+      spine(
+        mount(head, 3, s * 0.204, 0.042, -0.021),
+        jewel,
+        s * 0.176,
+        0.074,
+        -0.192,
+        0.092,
+      );
+      spine(
+        mount(body, 3, s * 0.06, 0.268, -0.313),
+        gold,
+        s * 0.085,
+        0.155,
+        -0.102,
+        0.06,
+      );
+    }
+    brooch(mount(head, 3, 0, 0.197, 0.19), 0.068);
+  }
+  if (type === "r") {
+    // A fan of neck plates, swept horns and a jewelled neck guard.
+    for (let i = 0; i < 4; i++) {
+      const g = mount(body, 1, 0, 0.75 - i * 0.098, 0.068 - i * 0.034);
+      spine(g, sun, 0, 0.091, -0.247 + i * 0.009, 0.08);
+    }
+    for (let s of [-1, 1]) {
+      spine(
+        mount(head, 1, s * 0.091, 0.115, -0.025),
+        sun,
+        s * 0.082,
+        0.141,
+        -0.13,
+        0.065,
+      );
+      spine(
+        mount(head, 2, s * 0.157, 0.028, -0.02),
+        frost,
+        s * 0.134,
+        0.073,
+        -0.174,
+        0.073,
+      );
+      for (let i = 0; i < 3; i++)
+        spine(
+          mount(body, 2, s * 0.15, 0.405 - i * 0.03, -0.07 - i * 0.123),
+          frost,
+          s * 0.077,
+          0.146,
+          -0.109,
+          0.061,
+        );
+    }
+    const neck = mount(body, 3, 0, 0.544, 0.15);
+    disk(neck, jewel, 0, 0.15, 0.186, 0.147);
+    ring(neck, gold, 0.07, 0.15, 0.023);
+    ring(neck, gold, -0.07, 0.183, 0.022);
+    brooch(mount(body, 3, 0, 0.54, 0.319), 0.078);
+    spine(mount(head, 3, 0, 0.144, 0.043), jewel, 0, 0.126, -0.086, 0.062);
+  }
+  if (type === "n") {
+    // An extra pair of sweeping horns and armoured leading edges that flap.
+    for (let s of [-1, 1]) {
+      spine(
+        mount(head, 1, s * 0.225, 0.053, -0.036),
+        sun,
+        s * 0.238,
+        0.137,
+        -0.165,
+        0.09,
+      );
+      const wing = root.getObjectByName("wing" + s);
+      const sail = mount(wing, 2, 0, 0, 0);
+      sweep(sail, frost, [
+        [0, 0, 0, 0.052],
+        [s * 0.181, 0.253, -0.11, 0.042],
+        [s * 0.39, 0.335, -0.145, 0.033],
+        [s * 0.477, 0.433, -0.167, 0.005],
+      ]);
+      spine(
+        mount(wing, 2, s * 0.36, 0.087, -0.174),
+        frost,
+        s * 0.111,
+        0.103,
+        -0.079,
+        0.042,
+      );
+      spine(
+        mount(head, 3, s * 0.12, 0.174, 0.082),
+        jewel,
+        s * 0.069,
+        0.231,
+        -0.035,
+        0.072,
+      );
+    }
+    spine(mount(head, 1, 0, 0.197, 0.025), sun, 0, 0.236, -0.085, 0.088);
+    brooch(mount(head, 3, 0, 0.183, 0.217), 0.073);
+  }
+  if (type === "b") {
+    // Rockhopper-like eyebrows spread into a feathered headdress.
+    for (let s of [-1, 1]) {
+      spine(
+        mount(head, 1, s * 0.133, 0.131, 0.112),
+        sun,
+        s * 0.218,
+        0.147,
+        -0.151,
+        0.08,
+      );
+      spine(
+        mount(head, 1, s * 0.19, 0.105, 0.044),
+        gold,
+        s * 0.173,
+        0.04,
+        -0.166,
+        0.054,
+      );
+      spine(
+        mount(head, 2, s * 0.078, 0.174, 0.019),
+        frost,
+        s * 0.136,
+        0.183,
+        -0.073,
+        0.074,
+      );
+      const flipper = root.getObjectByName("arm" + s);
+      const armour = mount(flipper, 2, s * 0.023, -0.047, 0.048);
+      ball(armour, frost, 0, 0, 0, 0.106, 0.129, 0.092);
+      ball(armour, gold, 0, -0.042, 0.047, 0.103, 0.035, 0.064);
+    }
+    spine(mount(head, 3, 0, 0.2, 0.038), jewel, 0, 0.178, -0.08, 0.079);
+    brooch(mount(head, 3, 0, -0.16, 0.246), 0.096);
+  }
+  if (type === "q") {
+    // A sunburst mane, icy saber teeth and a gemstone tiara.
+    for (let s of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const g = mount(
+          head,
+          1,
+          s * (0.275 - i * 0.009),
+          0.064 - i * 0.095,
+          0.04,
+        );
+        spine(
+          g,
+          sun,
+          s * (0.198 - i * 0.034),
+          0.068 - i * 0.116,
+          -0.027,
+          0.089 - i * 0.006,
+        );
+      }
+      spine(
+        mount(head, 2, s * 0.105, -0.125, 0.267),
+        frost,
+        s * 0.021,
+        -0.164,
+        0.009,
+        0.045,
+        milk,
+      );
+      spine(
+        mount(head, 2, s * 0.235, 0.233, -0.013),
+        frost,
+        s * 0.154,
+        0.153,
+        -0.079,
+        0.078,
+      );
+      spine(
+        mount(head, 3, s * 0.115, 0.257, 0.082),
+        jewel,
+        s * 0.116,
+        0.141,
+        0.009,
+        0.057,
+      );
+    }
+    brooch(mount(head, 3, 0, 0.244, 0.194), 0.082);
+  }
+  if (type === "k") {
+    // Gilded ear guards frame the crown. Ice caps follow the tusk curve.
+    for (let s of [-1, 1]) {
+      const guard = mount(head, 1, s * 0.318, 0.093, 0.024);
+      ball(guard, gold, 0, 0, 0, 0.141, 0.116, 0.072);
+      spine(
+        mount(head, 1, s * 0.317, 0.132, 0.016),
+        sun,
+        s * 0.123,
+        0.185,
+        -0.054,
+        0.079,
+      );
+      spine(
+        mount(head, 1, s * 0.378, 0.064, 0.011),
+        sun,
+        s * 0.116,
+        0.099,
+        -0.059,
+        0.068,
+      );
+      const cap = mount(head, 2, s * 0.236, -0.196, 0.345);
+      sweep(cap, frost, [
+        [0, 0, 0, 0.071],
+        [s * 0.082, 0.032, 0.037, 0.052],
+        [s * 0.137, 0.127, 0.048, 0.036],
+        [s * 0.132, 0.218, 0.038, 0.004],
+      ]);
+      ball(cap, gold, 0, 0, 0, 0.048, 0.079, 0.077);
+      brooch(mount(head, 3, s * 0.326, 0.096, 0.092), 0.079);
+    }
+    brooch(mount(head, 3, 0, 0.22, 0.261), 0.094);
+  }
+}
 function build(type, side) {
   const white = side === "w",
     trim = white ? "#f3ab30" : "#b69cff",
     gem = white ? "#00ccba" : "#ff5474",
     enamel = white ? "#fff3d4" : "#202342",
     band = white ? "#ffefba" : "#68609e";
-  const skin = {
+  const original = {
     p: white ? "#91ca52" : "#5371b6",
     n: white ? "#18bba7" : "#a767e6",
     r: white ? "#6ad2e7" : "#518bb7",
@@ -187,6 +493,27 @@ function build(type, side) {
     k: white ? "#c07646" : "#77526b",
     q: white ? "#ff9f35" : "#ded5f5",
   }[type];
+  const coats = {
+    p: white
+      ? ["#ff6330", "#08c7bf", "#ea4195"]
+      : ["#a32aa9", "#075a70", "#b52148"],
+    n: white
+      ? ["#ff4821", "#29a5f5", "#b653ff"]
+      : ["#a30d4e", "#156575", "#3634b3"],
+    b: white
+      ? ["#df5034", "#1595cd", "#ac46e6"]
+      : ["#71328e", "#064678", "#9f143d"],
+    r: white
+      ? ["#54c547", "#2c91fe", "#ff7b30"]
+      : ["#a13653", "#11634c", "#6728b6"],
+    k: white
+      ? ["#dc4130", "#18afa8", "#a65afa"]
+      : ["#4b36aa", "#006080", "#9f2051"],
+    q: white
+      ? ["#fb4637", "#32d4bf", "#eb59c4"]
+      : ["#9d4cc7", "#2376b1", "#c32553"],
+  };
+  const skin = [original, ...coats[type]];
   const deep = {
     p: white ? "#38783c" : "#344375",
     n: white ? "#097282" : "#50297d",
@@ -311,7 +638,13 @@ function build(type, side) {
             verts.push(s * v[0], v[1], v[2]);
         geo.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
         geo.computeVertexNormals();
-        part(wing, white ? "#ef822f" : "#df477d", geo);
+        part(
+          wing,
+          white
+            ? ["#ef822f", "#ffd044", "#83ffef", "#ff82a5"]
+            : ["#df477d", "#ff8a19", "#16cdfb", "#ef58f4"],
+          geo,
+        );
         for (let i of [2, 4, 6, 8])
           sweep(wing, deep, [
             [0, 0, 0, 0.03],
@@ -582,17 +915,62 @@ function build(type, side) {
       [0.087, 0.278, -0.152, 0.002],
     ]);
   }
+  addRegalia(type, root, white);
   batch(root);
   return root;
 }
-export function createBeast(type, color) {
+export function createBeast(type, color, wins = 0) {
   const id = color + type;
   if (!proto.has(id)) proto.set(id, build(type, color));
   const root = proto.get(id).clone();
-  const j = {};
+  const j = {},
+    dyed = [],
+    additions = [];
   root.traverse((e) => {
     if (e.name) j[e.name] = e;
     if (e.name.startsWith("foot")) e.userData.restY = e.position.y;
+    if (e.userData.palette) dyed.push(e);
+    if (e.userData.unlock) additions.push(e);
   });
-  return { root, j, type, color, home: j.pose.rotation.y };
+  const beast = {
+    root,
+    j,
+    type,
+    color,
+    home: j.pose.rotation.y,
+    dyed,
+    additions,
+  };
+  evolve(beast, wins);
+  return beast;
+}
+
+// Reuse a bounded set of colour blends. The clone swaps materials without
+// repainting other pieces which share its model.
+const dyes = new Map();
+function dye(palette, progress) {
+  const step = Math.round(progress * 12);
+  const key = palette.join("") + "/" + step;
+  if (!dyes.has(key)) {
+    const material = clay.clone();
+    const source = Math.floor(step / 12);
+    material.color.set(palette[source]);
+    if (step % 12)
+      material.color.lerp(new T.Color(palette[source + 1]), (step % 12) / 12);
+    dyes.set(key, material);
+  }
+  return dyes.get(key);
+}
+export function evolve(beast, wins) {
+  const progress = form(wins);
+  if (beast.form === progress) return;
+  beast.form = progress;
+  for (const mesh of beast.dyed)
+    mesh.material = dye(mesh.userData.palette, progress);
+  for (const g of beast.additions) {
+    const t = T.MathUtils.clamp(progress - g.userData.unlock + 1, 0, 1);
+    g.visible = t > 0;
+    // Each crest grows from its own attachment point with a small overshoot.
+    g.scale.setScalar(t * (2 - t) + 0.18 * Math.sin(Math.PI * t));
+  }
 }

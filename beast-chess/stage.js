@@ -1,5 +1,5 @@
 import * as T from "../cave-river-quest/vendor/three.module.js";
-import { createBeast } from "./creatures.js";
+import { createBeast, evolve } from "./creatures.js";
 import {
   index,
   square,
@@ -369,12 +369,12 @@ export function animateBeast(
   }
 }
 // Produce a transparent portrait from the real piece for menus and non-WebGL fallback.
-export function portrait(type, color, renderer) {
+export function portrait(type, color, renderer, wins = 0) {
   const scene = new T.Scene(),
     c = new T.OrthographicCamera(-0.7, 0.7, 0.74, -0.66, 0.1, 25);
   c.position.set(0, 4.2, 9);
   c.lookAt(0, 0.51, 0);
-  const beast = createBeast(type, color);
+  const beast = createBeast(type, color, wins);
   scene.add(beast.root);
   lights(scene);
   renderer.setSize(320, 320, false);
@@ -583,8 +583,9 @@ export function makeStage(canvas, onLost) {
     const extended = canvas.classList.contains("journey");
     canvas.classList.remove("journey");
     for (const p of game.board().flat().filter(Boolean)) {
-      const b = createBeast(p.type, p.color);
-      b.wins = powers.get(p.square) || 0;
+      const wins = powers.get(p.square) || 0;
+      const b = createBeast(p.type, p.color, wins);
+      b.wins = wins;
       b.restScale = b.j.pose.scale.x;
       b.square = p.square;
       b.i = index(p.square, side);
@@ -757,6 +758,7 @@ export function makeStage(canvas, onLost) {
       b.root.scale.setScalar(size * (b.type === "p" ? 0.919 : 0.865));
       b.root.scale.y *= 1 - 0.11 * landing;
       const wins = b.wins + (grow > 0 ? 1 : 0);
+      if (active && hit) evolve(b, b.wins + grow);
       let scale = T.MathUtils.lerp(growth(b.wins), growth(wins), grow);
       if (victim)
         scale = T.MathUtils.lerp(scale, 1, smooth(clamp((p - 0.26) / 0.18)));

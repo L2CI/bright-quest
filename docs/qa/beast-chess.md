@@ -13,6 +13,10 @@ The public entry point is [/beast-chess/](https://bright-quest.pages.dev/beast-c
 
 Inspected contact, growth, walk and landing frames in the original 3D scene. Moved the portrait exit path between controls and lowered back-rank jumps. Tested restored games, the full bench and Undo during a walk. Also checked the illustrated mode and reduced motion. A recorded capture in Chrome peaked at about −9 dBFS.
 
+## Creature upgrades
+
+The expanded suite passed 11 unit tests and 82 local browser checks, including all six species and both teams. Checked the new colours and geometry at each capture, growth on a single piece without changing its neighbours, and the 48 portraits. Verified the gallery does not alter a match. Saved games, Undo, the promotion choices, captured creatures and the illustrated board use the same capture history. The private route suite passed all 286 assertions.
+
 ## Live verification
 
 Run `node tools/qa-beast-chess.mjs --live` after Cloudflare reports success. This repeats the browser run and compares the game files on the public site with this checkout. The test intercepts the native share action and exit destination. It never sends a message or signs into a family account. Device sizes are emulated, with no physical phone coverage.

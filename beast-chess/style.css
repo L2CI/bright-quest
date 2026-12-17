@@ -482,8 +482,30 @@ h1 {
   text-align: left;
 }
 .pair img {
-  width: 61px;
-  height: 61px;
+  width: 68px;
+  height: 68px;
+}
+#details:has(.forms) {
+  gap: 9px;
+}
+#details .forms button {
+  font-family: Lilita, sans-serif;
+  font-size: 17px;
+  color: #ffdf80;
+}
+#details .forms button[aria-pressed="true"] {
+  background: #ffda72;
+  color: #352320;
+  text-shadow: none;
+}
+@media (max-height: 795px) {
+  #details:has(.forms) {
+    gap: 6px;
+  }
+  .pair img {
+    width: 53px;
+    height: 53px;
+  }
 }
 #details .gallery {
   display: grid;
@@ -943,10 +965,10 @@ button#bench {
 }
 @media (max-width: 620px) and (max-aspect-ratio: 6/5) {
   #logo {
-    transition: opacity .18s;
+    transition: opacity 0.18s;
   }
   main:has(#bench.arriving) #logo {
-    opacity: .25;
+    opacity: 0.25;
   }
   .cell .power {
     font-size: 2.25cqw;
