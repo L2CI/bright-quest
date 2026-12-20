@@ -14,6 +14,7 @@ import {
   captureSquare,
   castleRook,
   captureRecord,
+  powerAfter,
   energy,
   growth,
   portraitPath as img,
@@ -50,13 +51,22 @@ const traits = {
   q: ["Spiked mane", "Ice fangs", "Jewel tiara"],
   k: ["Gold guards", "Ice tusks", "Royal gems"],
 };
-const trait = (type, wins) => traits[type][form(wins) - 1];
+const trait = (type, wins, champion) =>
+  champion ? "Champion · Gold wings" : traits[type][form(wins) - 1];
+function pieceImage(color, type, square) {
+  return img(
+    color,
+    type,
+    record.power.get(square),
+    record.champions.has(square),
+  );
+}
 function kingPortrait(color) {
   const king = match.game
     .board()
     .flat()
     .find((p) => p?.type === "k" && p.color === color);
-  return img(color, "k", record.power.get(king?.square));
+  return pieceImage(color, "k", king?.square);
 }
 const say = (message) => {
   $("announce").textContent = message;
@@ -148,12 +158,12 @@ const bench = $("bench"),
   rest = $("rest");
 function portrait(piece) {
   const node = document.createElement("img");
-  node.src = img(piece.color, piece.type, piece.power);
+  node.src = img(piece.color, piece.type, piece.power, piece.champion);
   node.alt =
     team(piece.color) +
     " " +
     names[piece.type] +
-    (piece.power ? ", " + trait(piece.type, piece.power) : "");
+    (piece.power ? ", " + trait(piece.type, piece.power, piece.champion) : "");
   node.draggable = false;
   return node;
 }
@@ -191,7 +201,7 @@ function renderBoard(landed = false) {
   const game = match.game;
   record = captureRecord(game.history({ verbose: true }));
   renderBench(false, landed);
-  if (stage) stage.set(game, match.side, record.power);
+  if (stage) stage.set(game, match.side, record);
   $("files").innerHTML = Array.from(
     { length: 8 },
     (_, i) => "<span>" + square(i, match.side)[0] + "</span>",
@@ -206,10 +216,11 @@ function renderBoard(landed = false) {
       p = game.get(sq);
     cell.dataset.square = sq;
     const wins = record.power.get(sq) || 0;
+    const champion = record.champions.has(sq);
     if (wins) {
       cell.dataset.power = wins;
       cell.style.setProperty("--scale", growth(wins));
-      cell.style.setProperty("--energy", energy(wins));
+      cell.style.setProperty("--energy", energy(wins, champion));
     } else {
       delete cell.dataset.power;
       cell.style.removeProperty("--scale");
@@ -218,11 +229,12 @@ function renderBoard(landed = false) {
     cell.className =
       "cell" +
       (((i % 8) + Math.floor(i / 8)) % 2 ? " dark" : "") +
-      (p?.color === "b" ? " black" : "");
+      (p?.color === "b" ? " black" : "") +
+      (champion ? " champion" : "");
     cell.innerHTML = p
       ? (!stage
           ? '<img src="' +
-            img(p.color, p.type, wins) +
+            img(p.color, p.type, wins, champion) +
             '" alt="" draggable="false">'
           : "") +
         '<span class="badge" aria-hidden="true">' +
@@ -239,7 +251,7 @@ function renderBoard(landed = false) {
       description +
       " " +
       sq +
-      (wins ? ", power " + wins + ", " + trait(p.type, wins) : "");
+      (wins ? ", power " + wins + ", " + trait(p.type, wins, champion) : "");
   }
   for (const [id, c] of [
     ["human", match.side],
@@ -346,7 +358,8 @@ function select(s, explain = true) {
       names[piece.type] +
       " · " +
       roles[piece.type] +
-      (wins ? " · ★" + wins : "");
+      (wins ? " · ★" + wins : "") +
+      (record.champions.has(s) ? " Champion" : "");
     if (!options.length)
       toast(
         match.game.isCheck()
@@ -411,7 +424,7 @@ board.addEventListener("pointermove", (ev) => {
     const p = current(chosen),
       ghost = document.createElement("img");
     ghost.className = "ghost";
-    ghost.src = img(p.color, p.type, record.power.get(chosen));
+    ghost.src = pieceImage(p.color, p.type, chosen);
     ghost.alt = "";
     ghost.width = cells[0].clientWidth * 1.2;
     document.body.append(ghost);
@@ -460,7 +473,10 @@ function play(move) {
   const m = takeTurn(match, move);
   save(match);
   busy = true;
-  const wins = (record.power.get(m.from) || 0) + Number(!!m.captured);
+  const next = powerAfter(record, m);
+  const wins = next.power;
+  const crowned = next.champion && !record.champions.has(m.from);
+  const jumped = wins > (record.power.get(m.from) || 0) + 1;
   if (m.captured) renderBench(true);
   resetChoice();
   last = m;
@@ -483,7 +499,7 @@ function play(move) {
       "check",
     );
   stage?.highlight({}, null, null, media.matches);
-  stage?.play(m, length, rest);
+  stage?.play(m, length, rest, next);
   const hidden = [
     m.from,
     m.to,
@@ -494,8 +510,8 @@ function play(move) {
     for (const el of pickCell(s).querySelectorAll(".badge, .power"))
       el.hidden = true;
   }
-  if (!stage) animateFallback(m, length, wins);
-  audio.sound("move", m, length);
+  if (!stage) animateFallback(m, length, next);
+  audio.sound("move", m, length, crowned);
   $("undo").disabled = match.moves.length <= (match.side === "w" ? 0 : 1);
   $("hint").disabled = true;
   const message =
@@ -508,14 +524,18 @@ function play(move) {
     outcome = result(match.game, match.side);
     busy = false;
     renderBoard(!!m.captured);
-    if (m.captured) {
-      const upgrade = trait(m.promotion || m.piece, wins);
-      toast(wins <= 3 ? "★" + wins + " " + upgrade + "!" : message, 1500);
-      if (wins <= 3) say(message + ". " + upgrade + "!");
-    }
+    const award = crowned
+      ? "Champion! Gold wings!"
+      : jumped
+        ? "Straight to ★" + wins + "!"
+        : m.captured && wins <= 3
+          ? "★" + wins + " " + trait(m.promotion || m.piece, wins) + "!"
+          : "";
+    if (award) say(message + ". " + award);
+    if (m.captured) toast(award || message, 1900);
     if (outcome) {
       audio.sound(outcome.winner === match.side ? "win" : "finish");
-      toast(outcome.title, 1250);
+      toast(crowned || jumped ? award : outcome.title, 1250);
       timer = setTimeout(
         () => {
           if (!panel.open && outcome) finish();
@@ -526,12 +546,21 @@ function play(move) {
     }
     if (match.game.isCheck()) {
       audio.sound("check");
-      toast(isOurs() ? "Check! Protect your king." : "Check!", 2200);
+      toast(
+        crowned || jumped
+          ? award + " Check!"
+          : isOurs()
+            ? "Check! Protect your king."
+            : "Check!",
+        2200,
+      );
     }
-    if (!isOurs() && !panel.open) computer();
+    // Give the child time to see a rare reward before the reply clears it.
+    if (!isOurs() && !panel.open)
+      computer(false, crowned || jumped ? 1800 : 610);
   }, length);
 }
-function animateFallback(m, time, wins) {
+function animateFallback(m, time, next) {
   if (media.matches) return;
   if (m.captured) {
     const origin = pickCell(m.from),
@@ -560,12 +589,14 @@ function animateFallback(m, time, wins) {
     });
     origin.classList.add("moving");
     victim.classList.add("departing");
-    const boost = growth(wins) / growth(wins - 1);
+    const boost = growth(next.power) / growth(record.power.get(m.from) || 0);
     // Keep the old art until contact, then grow the new form in place.
     // Both images leave the DOM together on undo, restart or move completion.
     const oldForm = origin.querySelector("img");
     const newForm = oldForm.cloneNode();
-    newForm.src = img(m.color, m.piece, wins);
+    newForm.src = img(m.color, m.piece, next.power, next.champion);
+    newForm.style.filter =
+      "drop-shadow(0 0 0.45cqw " + energy(next.power, next.champion) + ")";
     origin.append(newForm);
     const strike = [
       pose(0, 0, 0, 1),
@@ -648,7 +679,7 @@ function animateFallback(m, time, wins) {
     );
   }
 }
-function computer(isHint = false) {
+function computer(isHint = false, replyDelay = 610) {
   if (outcome || worker || busy || isHint !== isOurs() || panel.open) return;
   const rev = turn,
     fen = match.game.fen(),
@@ -680,7 +711,7 @@ function computer(isHint = false) {
           audio.sound("hint");
         } else play(m);
       },
-      Math.max(0, (isHint ? 0 : 610) - (performance.now() - start)),
+      Math.max(0, (isHint ? 0 : replyDelay) - (performance.now() - start)),
     );
   }
   try {
@@ -765,21 +796,23 @@ function menu() {
       "</div>",
   );
 }
-function teamList(color = match.side, stars = 0) {
+function teamList(color = match.side, preview = 0) {
+  const champion = preview === 4;
+  const stars = form(preview);
   dialog(
     "Meet the beasts",
-    "<p>Each capture earns a star. The first three unlock new looks. Chess moves stay the same.</p>" +
-      '<div class="options forms" role="group" aria-label="Preview captures">' +
-      [0, 1, 2, 3]
+    "<p>Each capture earns a star. Beat a stronger beast to jump to its level. When both have 3 or more stars, the winner grows gold wings!</p>" +
+      '<div class="options forms" role="group" aria-label="Preview upgrades">' +
+      ["Start", "★1", "★2", "★3", "Champ"]
         .map(
-          (n) =>
+          (label, n) =>
             '<button data-cmd="look' +
             color +
             n +
             '" aria-pressed="' +
-            (n === stars) +
+            (n === preview) +
             '">' +
-            (n ? "★ " + n : "Start") +
+            label +
             "</button>",
         )
         .join("") +
@@ -788,27 +821,28 @@ function teamList(color = match.side, stars = 0) {
         .map(
           (t) =>
             '<div class="pair"><img src="' +
-            img(color, t, stars) +
+            img(color, t, stars, champion) +
             '" alt=""><div><b>' +
             icons[t] +
             " " +
             names[t] +
             "</b><p>" +
             roles[t] +
-            (stars ? " · " + trait(t, stars) : "") +
+            (champion ? " · Champion" : stars ? " · " + trait(t, stars) : "") +
             "</p></div></div>",
         )
         .join("") +
       '<div class="options">' +
       button("menu", "Back to menu") +
       button(
-        "look" + (color === "w" ? "b" : "w") + stars,
+        "look" + (color === "w" ? "b" : "w") + preview,
         "See " + team(color === "w" ? "b" : "w"),
       ) +
       "</div>",
   );
 }
 function promote(moves) {
+  const next = powerAfter(record, moves[0]);
   dialog(
     "Pick your new piece",
     '<div class="gallery">' +
@@ -817,11 +851,7 @@ function promote(moves) {
           button(
             "promote" + m.promotion,
             '<img alt="" src="' +
-              img(
-                match.side,
-                m.promotion,
-                (record.power.get(m.from) || 0) + Number(!!m.captured),
-              ) +
+              img(match.side, m.promotion, next.power, next.champion) +
               '">' +
               names[m.promotion] +
               " · " +

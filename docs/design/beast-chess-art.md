@@ -1,6 +1,6 @@
 # Beast Chess artwork and sound
 
-The creatures are original, jointed Three.js models defined in [creatures.js](../../beast-chess/creatures.js) and animated in [stage.js](../../beast-chess/stage.js). The 48 portraits in the game assets folder are renders of the same models, covering six species on each team in their starting form and at one, two and three stars. The [link preview](../../beast-chess/assets/share.jpg) combines the original logo and landscape with four game renders. [Canopy Waltz and the sound effects](../../beast-chess/score.js) are original music and synthesis using the browser Web Audio API.
+The creatures are original, jointed Three.js models defined in [creatures.js](../../beast-chess/creatures.js) and animated in [stage.js](../../beast-chess/stage.js). The 60 portraits in the game assets folder are renders of the same models, covering six species on each team in their starting form, at one, two and three stars and with Champion wings. Render the 12 Champion portraits with `portrait(type, color, renderer, 3, true)`. The [link preview](../../beast-chess/assets/share.jpg) combines the original logo and landscape with four game renders. [Canopy Waltz and the sound effects](../../beast-chess/score.js) are original music and synthesis using the browser Web Audio API.
 
 ## Artwork prompts
 

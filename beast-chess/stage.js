@@ -7,6 +7,7 @@ import {
   captureSquare,
   growth,
   energy,
+  form,
 } from "./match.js";
 
 const PI = Math.PI,
@@ -366,15 +367,20 @@ export function animateBeast(
       wing.rotation.z =
         s *
         (0.1 + 0.14 * sin(t * 3) + motion * 0.75 * sin(t * 22) + 0.32 * cheer);
+    const plume = j["plume" + s];
+    if (plume.visible) {
+      plume.rotation.z = s * (0.08 * sin(t * 3.6) + 0.22 * cheer);
+      plume.rotation.y = s * (0.18 * sin(t * 3) + 0.37 * walk);
+    }
   }
 }
 // Produce a transparent portrait from the real piece for menus and non-WebGL fallback.
-export function portrait(type, color, renderer, wins = 0) {
+export function portrait(type, color, renderer, wins = 0, champion = false) {
   const scene = new T.Scene(),
     c = new T.OrthographicCamera(-0.7, 0.7, 0.74, -0.66, 0.1, 25);
   c.position.set(0, 4.2, 9);
   c.lookAt(0, 0.51, 0);
-  const beast = createBeast(type, color, wins);
+  const beast = createBeast(type, color, wins, champion);
   scene.add(beast.root);
   lights(scene);
   renderer.setSize(320, 320, false);
@@ -447,9 +453,9 @@ export function makeStage(canvas, onLost) {
   });
   const auraGeo = new T.RingGeometry(0.88, 1, 56).rotateX(-PI / 2);
   const effects = new Map();
-  function powerEffect(b, wins, pulse, t) {
+  function powerEffect(b, wins, champion, pulse, t) {
     if (!wins) return;
-    const color = energy(wins);
+    const color = energy(wins, champion);
     if (!effects.has(color)) {
       effects.set(color, {
         band: new T.MeshBasicMaterial({ color, side: T.DoubleSide }),
@@ -488,12 +494,14 @@ export function makeStage(canvas, onLost) {
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i],
         phase = (t * 0.46 + i * 0.36) % 1;
-      s.visible = i < Math.min(5, 2 + wins) || pulse > 0;
+      const orbit = champion ? 7 : Math.min(5, 2 + wins);
+      s.visible = i < orbit || pulse > 0;
       if (!s.visible) continue;
       const angle = i * 2.4 + 2 * t;
       s.material = mats.star;
       s.scale.setScalar(
-        (0.045 + 0.123 * sin(PI * phase) + 0.12 * pulse) * (i < 5 ? 1 : pulse),
+        (0.045 + 0.123 * sin(PI * phase) + 0.12 * pulse) *
+          (i < orbit ? 1 : pulse),
       );
       s.position.set(
         cos(angle) * (radius + 0.21 * pulse),
@@ -572,7 +580,7 @@ export function makeStage(canvas, onLost) {
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   observer.observe(table);
-  function set(game, player, powers) {
+  function set(game, player, { power, champions }) {
     side = player;
     for (const b of pieces) {
       b.root.removeFromParent();
@@ -583,9 +591,11 @@ export function makeStage(canvas, onLost) {
     const extended = canvas.classList.contains("journey");
     canvas.classList.remove("journey");
     for (const p of game.board().flat().filter(Boolean)) {
-      const wins = powers.get(p.square) || 0;
-      const b = createBeast(p.type, p.color, wins);
+      const wins = power.get(p.square) || 0;
+      const champion = champions.has(p.square);
+      const b = createBeast(p.type, p.color, wins, champion);
       b.wins = wins;
+      b.champion = champion;
       b.restScale = b.j.pose.scale.x;
       b.square = p.square;
       b.i = index(p.square, side);
@@ -757,13 +767,20 @@ export function makeStage(canvas, onLost) {
       b.root.rotation.y = spin;
       b.root.scale.setScalar(size * (b.type === "p" ? 0.919 : 0.865));
       b.root.scale.y *= 1 - 0.11 * landing;
-      const wins = b.wins + (grow > 0 ? 1 : 0);
-      if (active && hit) evolve(b, b.wins + grow);
+      const upgrading = active && hit && grow > 0;
+      const wins = upgrading ? moving.next.power : b.wins;
+      const champion = upgrading ? moving.next.champion : b.champion;
+      if (upgrading)
+        evolve(
+          b,
+          T.MathUtils.lerp(form(b.wins), form(wins), grow),
+          b.champion ? 1 : champion ? grow : 0,
+        );
       let scale = T.MathUtils.lerp(growth(b.wins), growth(wins), grow);
       if (victim)
         scale = T.MathUtils.lerp(scale, 1, smooth(clamp((p - 0.26) / 0.18)));
       b.j.pose.scale.setScalar(b.restScale * scale);
-      powerEffect(b, wins, pulse, t);
+      powerEffect(b, wins, champion, pulse, t);
       if (victim && b.aura && p > 0.32) {
         b.aura.band.visible = b.aura.shine.visible = false;
         for (const s of b.aura.stars) s.visible = false;
@@ -803,9 +820,10 @@ export function makeStage(canvas, onLost) {
   return {
     set,
     highlight,
-    play(move, time, seat) {
+    play(move, time, seat, next) {
       moving = {
         move,
+        next,
         seat,
         start: performance.now(),
         time,

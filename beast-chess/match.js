@@ -118,41 +118,70 @@ export function castleRook(m) {
   if (m.flags.includes("q")) return ["a" + m.from[1], "d" + m.from[1]];
 }
 
-// Replay the existing moves so older saves and undo get the same trophies.
-// Only powered pieces need an entry. Promotion keeps the pawn's record.
+// A star count may keep rising, but there are only three ordinary levels.
+// Both creatures must already be at the top level before the clash.
+export const form = (stars = 0) => Math.min(3, Math.max(0, stars));
+export function powerAfter({ power, champions }, move) {
+  const stars = power.get(move.from) || 0;
+  const taken = captureSquare(move);
+  const rivalLevel = form(power.get(taken));
+  return {
+    power: taken ? Math.max(stars + 1, rivalLevel) : stars,
+    champion:
+      champions.has(move.from) || (form(stars) === 3 && rivalLevel === 3),
+  };
+}
+
+// Rebuild both awards from moves so older saves, promotion and Undo agree.
 export function captureRecord(history) {
   const power = new Map(),
+    champions = new Set(),
     bench = [];
+  const record = { power, champions, bench };
   for (const move of history) {
-    let count = power.get(move.from) || 0;
+    const next = powerAfter(record, move);
     power.delete(move.from);
+    champions.delete(move.from);
     const taken = captureSquare(move);
     if (taken) {
       bench.push({
         color: move.color === "w" ? "b" : "w",
         type: move.captured,
         power: power.get(taken) || 0,
+        champion: champions.has(taken),
       });
       power.delete(taken);
-      count++;
+      champions.delete(taken);
     }
-    if (count) power.set(move.to, count);
+    if (next.power) power.set(move.to, next.power);
+    if (next.champion) champions.add(move.to);
     const rook = castleRook(move);
     if (rook && power.has(rook[0])) {
       power.set(rook[1], power.get(rook[0]));
       power.delete(rook[0]);
+      if (champions.delete(rook[0])) champions.add(rook[1]);
     }
   }
-  return { power, bench };
+  return record;
 }
 
 // The first win has the largest effect. Even a very successful queen must
 // leave the pieces in neighbouring squares readable.
 export const growth = (wins) => 1 + 0.35 * (1 - Math.exp(-0.72 * wins));
-export const energy = (wins) =>
-  wins < 2 ? "#ffbd2c" : wins === 2 ? "#45faff" : "#d88aff";
-// Stars keep counting after the third form. No new field is needed in a save.
-export const form = (wins = 0) => Math.min(3, Math.max(0, wins));
-export function portraitPath(color, type, wins = 0) {
-  return "assets/" + color + type + (form(wins) || "") + ".webp";
+export const energy = (wins, champion = false) =>
+  champion === true
+    ? "#ffe565"
+    : wins < 2
+      ? "#ffbd2c"
+      : wins === 2
+        ? "#45faff"
+        : "#d88aff";
+export function portraitPath(color, type, wins = 0, champion = false) {
+  return (
+    "assets/" +
+    color +
+    type +
+    (champion ? "-champ" : form(wins) || "") +
+    ".webp"
+  );
 }

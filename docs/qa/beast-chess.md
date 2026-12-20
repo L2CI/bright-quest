@@ -17,6 +17,15 @@ Inspected contact, growth, walk and landing frames in the original 3D scene. Mov
 
 The expanded suite passed 11 unit tests and 82 local browser checks, including all six species and both teams. Checked the new colours and geometry at each capture, growth on a single piece without changing its neighbours, and the 48 portraits. Verified the gallery does not alter a match. Saved games, Undo, the promotion choices, captured creatures and the illustrated board use the same capture history. The private route suite passed all 286 assertions.
 
+## Level jumps and Champions
+
+Passed 14 game tests, 97 local browser checks and 286 private route assertions. Verified the following legal positions with move history from the starting board.
+
+- After `e4 d5 exd5 Qxd5 Nc3 Qa5 b4 Qxb4 a3 Qxa3`, play `Rxa3`. The rook jumps directly to three stars and gains a jewel collar. Undo returns the three-star tiger and the starting rook.
+- After `a4 h5 a5 h4 a6 h3 axb7 hxg2 bxa8=Q gxh1=Q Qxb8 Qxg1 Qb6 Qg6`, play `Qxg6`. Only the winning tiger earns gold wings. The reward stays visible before the computer responds. Undo restores both three-star tigers.
+- After the same clash, `fxg6` sends the Champion to the bench with its wings. The pawn gains three stars. The alternative continuation `d6` leaves the Champion on the board with its trophy after reload.
+- Checked the reverse clash for Black, the reduced-motion and illustrated modes, the gallery for both teams and 60 distinct creature portraits. The test profiles made no requests to learner APIs.
+
 ## Live verification
 
 Run `node tools/qa-beast-chess.mjs --live` after Cloudflare reports success. This repeats the browser run and compares the game files on the public site with this checkout. The test intercepts the native share action and exit destination. It never sends a message or signs into a family account. Device sizes are emulated, with no physical phone coverage.

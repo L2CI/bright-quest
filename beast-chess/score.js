@@ -170,7 +170,7 @@ export function score(settings) {
     next = at + 6 * unit;
     bar = (bar + 1) % 24;
   }
-  function sound(kind, m, time) {
+  function sound(kind, m, time, crowned = false) {
     if (!ac || !settings.effects) return;
     const at = ac.currentTime + 0.015;
     if (kind === "move") {
@@ -197,6 +197,13 @@ export function score(settings) {
           [69, 74, 78, 81].forEach((n, i) =>
             pluck(fx, at + len * (0.365 + 0.05 * i), n, 0.14, 0.67),
           );
+          if (crowned) {
+            const fanfare = at + len * 0.55;
+            [86, 81, 83, 90].forEach((n, i) =>
+              pluck(fx, fanfare + i * 0.123, n, 0.16, 0.81),
+            );
+            pluck(fx, fanfare + 0.37, 74, 0.13, 0.91);
+          }
           tone(fx, at + len * 0.95, 322, 0.2, 0.2, "sine", 90);
           pluck(fx, at + len * 0.958, 86, 0.105, 0.41);
         }

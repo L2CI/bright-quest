@@ -76,6 +76,9 @@ const snap = async (label) =>
     timeout: 10000,
   });
 const key = "brightquest.beast-chess.v1";
+const leap = "e4 d5 exd5 Qxd5 Nc3 Qa5 b4 Qxb4 a3 Qxa3".split(" ");
+const clash =
+  "a4 h5 a5 h4 a6 h3 axb7 hxg2 bxa8=Q gxh1=Q Qxb8 Qxg1 Qb6 Qg6".split(" ");
 const cell = (s) => page.locator('[data-square="' + s + '"]');
 const click = (s) => cell(s).click({ timeout: 5000 });
 const button = (id) => page.locator('[data-cmd="' + id + '"]').click();
@@ -283,8 +286,8 @@ try {
   ok((await page.locator(".pair").count()) === 6, "Meet all six beasts");
   const beforePreview = await state();
   for (const color of ["w", "b"]) {
-    if (color === "b") await button("lookb3");
-    for (const tier of color === "w" ? [1, 2, 3] : [3, 2, 1, 0]) {
+    if (color === "b") await button("lookb4");
+    for (const tier of color === "w" ? [1, 2, 3, 4] : [4, 3, 2, 1, 0]) {
       await button("look" + color + tier);
       const art = await page
         .locator(".pair img")
@@ -297,11 +300,15 @@ try {
           art.every(
             (src) =>
               src.startsWith("assets/" + color) &&
-              src.endsWith((tier || "") + ".webp"),
+              src.endsWith((tier === 4 ? "-champ" : tier || "") + ".webp"),
           ),
-        "Preview six forms for " + color + " at " + tier + " stars",
+        "Preview six forms for " +
+          color +
+          " at " +
+          (tier === 4 ? "Champion" : tier + " stars"),
       );
       if (tier === 3) await snap("evolution-" + color);
+      if (tier === 4) await snap("champions-" + color);
     }
   }
   assert.deepEqual(await state(), beforePreview);
@@ -373,8 +380,7 @@ try {
   const sound = await page.evaluate(() => window.sample.split(",")[1]);
   await writeFile(new URL("sample.webm", out), Buffer.from(sound, "base64"));
   ok(sound.length > 4000, "Web Audio recorded from live signal path");
-  // Replay two wins by the same piece from a normal saved game. The first
-  // captured T. rex has a win of its own, which the tiger must not inherit.
+  // The first target has a star. Its captor should reach one, then two.
   const opening = ["e4", "d5", "exd5", "Qxd5", "Nc3", "Qa5", "b4", "Qxb4"];
   await setGame(opening);
   ok(
@@ -442,6 +448,75 @@ try {
     "Undo during a walk cancels landing as Black",
   );
   await page.setViewportSize({ width: 1200, height: 782 });
+  await setGame(leap);
+  await click("a1");
+  await click("a3");
+  await page
+    .locator('[data-square="a3"][data-power="3"]:not(.black)')
+    .waitFor();
+  ok(
+    (await cell("a3").getAttribute("aria-label")).includes("Jewel collar") &&
+      !(await page.locator(".champion").count()) &&
+      (await page.locator("#message").textContent()).includes("Straight to ★3"),
+    "A zero-star rook takes a level-three tiger and jumps straight to level three",
+  );
+  await snap("jump");
+  await page.locator("#undo").click();
+  await turn(leap.length);
+  ok(
+    !(await cell("a1").getAttribute("data-power")) &&
+      (await cell("a3").getAttribute("aria-label")).includes("Jewel tiara"),
+    "Undo reverses the level jump",
+  );
+  await setGame(clash);
+  await click("b6");
+  await click("g6");
+  await wait(1290);
+  await snap("champion-flight");
+  await page.locator('[data-square="g6"].champion').waitFor();
+  ok(
+    (await cell("g6").getAttribute("aria-label")).includes("Champion") &&
+      (await page.locator("#message").textContent()).includes("Champion") &&
+      (await page.locator("#rest img").getAttribute("src")) ===
+        "assets/bq3.webp",
+    "Two level-three tigers clash and only the winner earns gold wings",
+  );
+  await wait(750);
+  ok(
+    await page.locator("#message").isVisible(),
+    "The reward stays visible past the usual computer reply time",
+  );
+  await snap("champion");
+  await page.locator("#undo").click();
+  await turn(clash.length);
+  ok(
+    (await page.locator('.cell[data-power="3"]').count()) === 2 &&
+      !(await page.locator(".champion").count()),
+    "Undo restores both three-star tigers",
+  );
+  await setGame([...clash, "Qxg6", "d6"]);
+  ok(
+    (await cell("g6").getAttribute("aria-label")).includes("Champion") &&
+      (await page.locator(".champion").count()) === 1,
+    "Champion survives the opponent's turn and a restored save",
+  );
+  await setGame([...clash, "Qxg6", "fxg6"]);
+  ok(
+    (await cell("g6").getAttribute("data-power")) === "3" &&
+      !(await page.locator(".champion").count()) &&
+      (await page.locator("#rest img").getAttribute("alt")).includes(
+        "Champion",
+      ),
+    "A new pawn matches the captured Champion's level without taking the trophy",
+  );
+  await page.locator("#bench").click();
+  ok(
+    (await page.locator('.lineup img[src="assets/wq-champ.webp"]').count()) ===
+      1,
+    "The captured Champion keeps gold wings on the bench",
+  );
+  await snap("champion-bench");
+  await button("board");
   await setGame(["e4", "a5", "e5", "d5"]);
   await click("e5");
   await click("d6");
@@ -514,6 +589,18 @@ try {
     "A saved loss as Black displays correctly",
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setGame([...clash.slice(0, -1), "Qg5", "Qb5"], "b");
+  await click("g5");
+  await click("b5");
+  await page.locator('[data-square="b5"].champion.black').waitFor();
+  ok(
+    !(await page.locator(".journey").count()) &&
+      (await cell("b5").getAttribute("data-power")) === "4",
+    "Black earns the Champion trophy in reduced motion",
+  );
+  await snap("champion-phone");
+  await page.setViewportSize({ width: 1200, height: 782 });
   await setGame(["e4", "d5"]);
   await click("e4");
   await click("d5");
@@ -550,6 +637,25 @@ try {
   await turn(2);
   ok((await state()).moves[0] === "d2d4", "Fallback remains playable");
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  for (const [line, from, to, art] of [
+    [leap, "a1", "a3", "wr3"],
+    [clash, "b6", "g6", "wq-champ"],
+  ]) {
+    await setGame(line);
+    await click(from);
+    await click(to);
+    const selector = 'img[src="assets/' + art + '.webp"]';
+    ok(
+      (await cell(from).locator(selector).count()) === 1,
+      "Illustrated capture animates to " + art,
+    );
+    await cell(to).locator(selector).waitFor();
+    ok(
+      (await cell(to).getAttribute("data-power")) ===
+        (art === "wr3" ? "3" : "4"),
+      "Illustrated landing preserves the upgrade for " + art,
+    );
+  }
   await setGame(["e4", "d5"]);
   await click("e4");
   await click("d5");

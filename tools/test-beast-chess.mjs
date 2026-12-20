@@ -12,6 +12,7 @@ import {
   castleRook,
   captureSquare,
   captureRecord,
+  powerAfter,
   growth,
   energy,
   portraitPath,
@@ -47,6 +48,14 @@ test("all six species on both teams change colour and sprout new features indepe
       assert.equal(colours.size, 4);
       evolve(hero, 15);
       assert.equal(hero.form, 3);
+      evolve(hero, 3, 0.5);
+      assert.ok(hero.j.plume1.visible && hero.j.plume1.scale.x < 1);
+      evolve(hero, 4, true);
+      assert.equal(hero.form, 4);
+      assert.ok(hero.j.plume1.visible && hero.j["plume-1"].visible);
+      assert.ok(!sibling.j.plume1.visible);
+      assert.ok(!colours.has(hero.dyed[0].material.color.getHex()));
+      assert.ok(hero.dyed.every((mesh) => mesh.userData.palette.length === 5));
       evolve(hero, 0);
       assert.equal(hero.dyed[0].material.color.getHex(), original);
       assert.ok(hero.additions.every((g) => !g.visible));
@@ -56,10 +65,10 @@ test("every evolved form has distinct, local WebP art with the same upper limit 
   const art = new Set();
   for (const side of ["w", "b"])
     for (const type of "pnrbqk") {
-      for (let level = 0; level <= 3; level++) {
+      for (let level = 0; level <= 4; level++) {
         const bytes = readFileSync(
           new URL(
-            "../beast-chess/" + portraitPath(side, type, level),
+            "../beast-chess/" + portraitPath(side, type, level, level === 4),
             import.meta.url,
           ),
         );
@@ -68,7 +77,7 @@ test("every evolved form has distinct, local WebP art with the same upper limit 
       }
       assert.equal(portraitPath(side, type, 15), portraitPath(side, type, 3));
     }
-  assert.equal(art.size, 48);
+  assert.equal(art.size, 60);
 });
 test("playing either colour maps all 64 squares to the correct side of the board", () => {
   for (const side of ["w", "b"])
@@ -84,7 +93,7 @@ test("standard chess opening, pawn steps and legal move generation", () => {
   g.move("d5");
   assert.deepEqual(g.moves({ square: "e4" }).sort(), ["e5", "exd5"]);
 });
-test("power travels with a single creature and transfers no points to its captor", () => {
+test("ordinary captures add one star without adding the rival's whole score", () => {
   const game = new Chess();
   const history = ["e4", "d5", "exd5", "Qxd5", "Nc3", "Qa5", "b4", "Qxb4"].map(
     (m) => game.move(m),
@@ -92,9 +101,9 @@ test("power travels with a single creature and transfers no points to its captor
   const { power, bench } = captureRecord(history);
   assert.deepEqual([...power], [["b4", 2]]);
   assert.deepEqual(bench, [
-    { color: "b", type: "p", power: 0 },
-    { color: "w", type: "p", power: 1 },
-    { color: "w", type: "p", power: 0 },
+    { color: "b", type: "p", power: 0, champion: false },
+    { color: "w", type: "p", power: 1, champion: false },
+    { color: "w", type: "p", power: 0, champion: false },
   ]);
   assert.deepEqual(
     captureRecord(history.slice(0, -2)).power,
@@ -102,10 +111,94 @@ test("power travels with a single creature and transfers no points to its captor
   );
   assert.deepEqual(captureRecord(history.slice(0, 2)), {
     power: new Map(),
+    champions: new Set(),
     bench: [],
   });
   assert.ok(growth(1) > 1.15 && growth(2) > growth(1) && growth(15) <= 1.35);
   assert.equal(new Set([1, 2, 3].map(energy)).size, 3);
+});
+test("jump to the defeated level, grant wings only when both started at level three", () => {
+  const move = { from: "a1", to: "a3", captured: "q", flags: "c" };
+  const expected = [
+    [1, 1, 2, 3, 3],
+    [2, 2, 2, 3, 3],
+    [3, 3, 3, 3, 3],
+    [4, 4, 4, 4, 4],
+    [5, 5, 5, 5, 5],
+  ];
+  for (const [attacker, row] of expected.entries())
+    for (const [target, stars] of row.entries()) {
+      const record = {
+        power: new Map([
+          ["a1", attacker],
+          ["a3", target],
+        ]),
+        champions: new Set(),
+      };
+      assert.deepEqual(powerAfter(record, move), {
+        power: stars,
+        champion: attacker >= 3 && target >= 3,
+      });
+    }
+  assert.notEqual(energy(4, true), energy(4));
+});
+test("a fresh rook jumps straight to three stars and Undo restores both pieces", () => {
+  const game = new Chess();
+  for (const m of "e4 d5 exd5 Qxd5 Nc3 Qa5 b4 Qxb4 a3 Qxa3 Rxa3".split(" "))
+    game.move(m);
+  const replay = () => captureRecord(game.history({ verbose: true }));
+  const gained = replay();
+  assert.deepEqual([...gained.power], [["a3", 3]]);
+  assert.equal(gained.champions.size, 0);
+  assert.deepEqual(gained.bench.at(-1), {
+    color: "b",
+    type: "q",
+    power: 3,
+    champion: false,
+  });
+  game.undo();
+  assert.equal(replay().power.has("a1"), false);
+  assert.equal(replay().power.get("a3"), 3);
+  assert.equal(game.get("a3").type, "q");
+});
+test("both teams can earn wings after promotion, keep them on the move and on the bench", () => {
+  const game = new Chess();
+  const play = (line) => {
+    for (const m of line.split(" ")) game.move(m);
+    return captureRecord(game.history({ verbose: true }));
+  };
+  const start = play(
+    "a4 h5 a5 h4 a6 h3 axb7 hxg2 bxa8=Q gxh1=Q Qxb8 Qxg1 Qb6 Qg6",
+  );
+  assert.deepEqual(
+    [...start.power],
+    [
+      ["b6", 3],
+      ["g6", 3],
+    ],
+  );
+  assert.equal(start.champions.size, 0);
+  const win = play("Qxg6");
+  assert.deepEqual([...win.champions], ["g6"]);
+  assert.equal(win.power.get("g6"), 4);
+  assert.equal(win.bench.at(-1).champion, false);
+  assert.deepEqual([...play("d6 Qg5").champions], ["g5"]);
+  game.undo();
+  game.undo();
+  const loss = play("fxg6");
+  assert.equal(loss.champions.size, 0);
+  assert.equal(loss.power.get("g6"), 3);
+  assert.deepEqual(loss.bench.at(-1), {
+    color: "w",
+    type: "q",
+    power: 4,
+    champion: true,
+  });
+  game.undo();
+  game.undo();
+  assert.deepEqual(captureRecord(game.history({ verbose: true })), start);
+  game.undo();
+  assert.deepEqual([...play("Qg5 Qb5 Qxb5").champions], ["b5"]);
 });
 test("promotion carries both captures into a dragon, en passant grows the right pawn", () => {
   const game = new Chess();
@@ -129,7 +222,9 @@ test("promotion carries both captures into a dragon, en passant grows the right 
     ["e4", "a5", "e5", "d5", "exd6"].map((m) => ep.move(m)),
   );
   assert.deepEqual([...record2.power], [["d6", 1]]);
-  assert.deepEqual(record2.bench, [{ color: "b", type: "p", power: 0 }]);
+  assert.deepEqual(record2.bench, [
+    { color: "b", type: "p", power: 0, champion: false },
+  ]);
 });
 test("captures and both castling animations respect real squares and king safety", () => {
   const g = new Chess();

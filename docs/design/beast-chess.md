@@ -19,15 +19,16 @@ The existing 3D Chess game on Funbrain was a reference for expressive pieces. Ar
 The main moment for a young player is seeing the victorious creature stretch up with a burst of stars as its opponent steps off its pedestal and walks away. Keep both readable, even with two crowded rows between the capture and the bench.
 
 - Over 2.25 seconds the attacker winds up, makes contact, then grows. The defeated piece turns with a short hop, walks towards the edge and lands on the bench. Chimes accompany the growth, with footsteps and a soft landing sound.
-- Each win adds one star to that creature. Its body grows by about 18%, then 27% in total, approaching 35% at higher counts. Its glow changes from gold to turquoise and then violet. The base and the clickable squares stay fixed. No change to legal moves or computer evaluation.
+- Each win adds one star or jumps the winner to the other creature’s level, whichever is higher. Levels stop at three. A brand new rook that takes a three-star tiger immediately gets three stars and a jewel collar. The star counter can keep rising after level three. Growth approaches 35% at higher counts. The base and the clickable squares stay fixed. The awards have no effect on legal moves or computer evaluation.
+- When both creatures already have at least three stars, the winner becomes a Champion. Gold wings unfurl, a short chime plays and the star badge turns into a gold trophy. White Champions turn gold and Black Champions turn sapphire blue. The wings stay with that creature, including after promotion and on the bench. A lower-level beast can match a Champion’s level without inheriting the wings.
 - The bench shows the latest arrival on the right. In portrait layouts it sits above the right side of the board. Open the bench to see all captured creatures in team order.
 - Replaying existing moves reconstructs the roster and stars, including en passant, promotion, reload and undo. There is no new storage key. Reduced motion goes straight to the result, and illustrated mode provides an animated alternative when WebGL is unavailable.
 
 ## Creature upgrades
 
-During the winner’s stretch the coat changes colour and new details emerge from the head, body and wing joints. Each piece has three permanent upgrades per game. Later captures still earn stars and a celebration. The base, chess symbol and team orientation stay the same. Open **Menu → Meet the beasts** to preview both teams at any stage without changing a game.
+During the winner’s stretch the coat changes colour and new details emerge from the head, body and wing joints. Each piece can reach three regular levels and earn Champion wings. The base, chess symbol and team orientation stay the same. Open **Menu → Meet the beasts** to preview both teams at any stage without changing a game.
 
-| Creature | First capture | Second capture | Third capture |
+| Creature | Level one | Level two | Level three |
 | --- | --- | --- | --- |
 | T. rex | Flame crest | Ice horns | Jewel spikes |
 | Brachiosaurus | Neck spikes | Ice plates | Jewel collar |

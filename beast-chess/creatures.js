@@ -249,6 +249,36 @@ function addRegalia(type, root, white) {
       radius * 0.1,
     );
   }
+  // Champion wings open behind the face. Counter the resting three-quarter
+  // turn so both fans of feathers stay visible on either side of the board.
+  const mantle = joint(body, "mantle", 0, type === "r" ? 0.44 : 0.35, 0);
+  mantle.rotation.y = -body.parent.rotation.y;
+  for (const side of [-1, 1]) {
+    const wing = mount(mantle, 4, side * 0.1, 0, -0.14);
+    wing.name = "plume" + side;
+    for (let i = 0; i < 4; i++) {
+      const x = side * (0.5 - i * 0.025),
+        y = 0.54 - i * 0.143,
+        z = -0.057 + i * 0.026;
+      sweep(
+        wing,
+        i % 2 ? "#ff9e12" : "#ffce26",
+        [
+          [0, 0, 0, 0.049],
+          [x * 0.49, y * 0.32, z, 0.098],
+          [x * 0.85, y * 0.72, z, 0.065],
+          [x, y, z, 0.002],
+        ],
+        0.66,
+      );
+      sweep(wing, "#fff7a4", [
+        [x * 0.48, y * 0.32, z + 0.067, 0.014],
+        [x * 0.83, y * 0.72, z + 0.042, 0.033],
+        [x, y, z, 0.002],
+      ]);
+    }
+    brooch(mount(mantle, 4, side * 0.35, 0.063, -0.035), 0.074);
+  }
   if (type === "p") {
     // The hatchling's tiny ridge turns into a swept flame crest.
     for (let i = 0; i < 3; i++) {
@@ -513,7 +543,7 @@ function build(type, side) {
       ? ["#fb4637", "#32d4bf", "#eb59c4"]
       : ["#9d4cc7", "#2376b1", "#c32553"],
   };
-  const skin = [original, ...coats[type]];
+  const skin = [original, ...coats[type], white ? "#ffbf28" : "#166ce0"];
   const deep = {
     p: white ? "#38783c" : "#344375",
     n: white ? "#097282" : "#50297d",
@@ -641,8 +671,8 @@ function build(type, side) {
         part(
           wing,
           white
-            ? ["#ef822f", "#ffd044", "#83ffef", "#ff82a5"]
-            : ["#df477d", "#ff8a19", "#16cdfb", "#ef58f4"],
+            ? ["#ef822f", "#ffd044", "#83ffef", "#ff82a5", "#ffe767"]
+            : ["#df477d", "#ff8a19", "#16cdfb", "#ef58f4", "#ffbd23"],
           geo,
         );
         for (let i of [2, 4, 6, 8])
@@ -919,7 +949,7 @@ function build(type, side) {
   batch(root);
   return root;
 }
-export function createBeast(type, color, wins = 0) {
+export function createBeast(type, color, wins = 0, champion = false) {
   const id = color + type;
   if (!proto.has(id)) proto.set(id, build(type, color));
   const root = proto.get(id).clone();
@@ -941,7 +971,7 @@ export function createBeast(type, color, wins = 0) {
     dyed,
     additions,
   };
-  evolve(beast, wins);
+  evolve(beast, wins, champion);
   return beast;
 }
 
@@ -961,8 +991,8 @@ function dye(palette, progress) {
   }
   return dyes.get(key);
 }
-export function evolve(beast, wins) {
-  const progress = form(wins);
+export function evolve(beast, wins, champion = 0) {
+  const progress = form(wins) + Number(champion);
   if (beast.form === progress) return;
   beast.form = progress;
   for (const mesh of beast.dyed)
