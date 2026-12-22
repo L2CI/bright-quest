@@ -10,7 +10,7 @@ export function createState(childId){return {schema:1,version:0,childId,mission:
 export function validateState(s){if(s?.schema!==1||!Number.isSafeInteger(s.version)||!Array.isArray(s.attempts)||!Array.isArray(s.questions)||!Array.isArray(s.victories)||!Number.isInteger(s.mission)||s.mission<0||s.mission>11||!['briefing','training','forge','battle','won','lost','complete'].includes(s.phase))throw new GameError('Saved campaign needs attention. It has not been reset.',500,'INVALID_SAVE');return s;}
 export function question(digitsA,digitsB,random=Math.random){const number=d=>10**(d-1)+Math.floor(Math.max(0,Math.min(.999999,random()))*(9*10**(d-1)));return {id:crypto.randomUUID(),a:number(digitsA),b:number(digitsB),hintUsed:false};}
 export function normaliseAnswer(value){if(typeof value!=='string'||value.length>24||!/^\d[\d ,]*$/.test(value.trim()))return null;const n=Number(value.replace(/[ ,]/g,''));return Number.isSafeInteger(n)?n:null;}
-export function hint(q){return {rows:String(q.b).split('').reverse().map((digit,i)=>({place:10**i,multiplier:Number(digit)*10**i,label:`${q.a.toLocaleString('en-AU')} × ${Number(digit)*10**i}`})),tip:'Multiply by each place value on separate lines. Add the partial products. Check your carrying.'};}
+export function hint(q){return {rows:String(q.b).split('').reverse().map((digit,i)=>({place:10**i,multiplier:Number(digit)*10**i,label:`${q.a.toLocaleString('en-AU')} × ${Number(digit)*10**i}`})),tip:'Multiply by each place value. Add the partial products. Check your carrying.'};}
 export function intent(s){const pattern=[['strike','shield','charge','strike'],['shield','strike','charge','shield'],['strike','charge','strike','shield'],['charge','shield','strike','charge']][s.mission%4];return pattern[s.battle.turn%pattern.length];}
 export function applyAction(current,action,random=Math.random){
  validateState(current);fail(!action||typeof action.type!=='string','Choose a game action.');const s=structuredClone(current);s.lastEvent=null;
@@ -22,9 +22,10 @@ export function applyAction(current,action,random=Math.random){
   fail(s.phase!=='training','Open training first.');fail(s.questions[s.questionIndex].hintUsed,'This hint is already open.');s.questions[s.questionIndex].hintUsed=true;break;
  case 'answer':{
   fail(s.phase!=='training','This challenge is already finished.');const q=s.questions[s.questionIndex];fail(action.questionId!==q.id,'Your challenge changed. Reload it.');const value=normaliseAnswer(action.answer);fail(value===null,'Enter a whole-number answer.');
-  fail(!action.photo||typeof action.photo.hash!=='string'||!/^([a-f0-9]{64})$/.test(action.photo.hash)||!Number.isInteger(action.photo.bytes)||action.photo.bytes<20||action.photo.bytes>1500000,'Add a photo of your paper working first.','PHOTO_REQUIRED');
+  // A queued answer from an earlier build may still include a local photo reference.
+  if(action.photo!=null)fail(typeof action.photo.hash!=='string'||!/^([a-f0-9]{64})$/.test(action.photo.hash)||!Number.isInteger(action.photo.bytes)||action.photo.bytes<20||action.photo.bytes>1500000,'Invalid saved photo reference.','INVALID_PHOTO');
   const correct=value===q.a*q.b;
-  s.attempts.push({id:action.attemptId&&/^[a-zA-Z0-9-]{1,60}$/.test(action.attemptId)?action.attemptId:crypto.randomUUID(),questionId:q.id,mission:s.mission,expedition:s.expedition,a:q.a,b:q.b,answer:value,correct,hintUsed:q.hintUsed,photo:{hash:action.photo.hash,bytes:action.photo.bytes},at:new Date().toISOString()});
+  s.attempts.push({id:action.attemptId&&/^[a-zA-Z0-9-]{1,60}$/.test(action.attemptId)?action.attemptId:crypto.randomUUID(),questionId:q.id,mission:s.mission,expedition:s.expedition,a:q.a,b:q.b,answer:value,correct,hintUsed:q.hintUsed,...(action.photo?{photo:{hash:action.photo.hash,bytes:action.photo.bytes}}:{}),at:new Date().toISOString()});
   s.lastEvent={type:'answer',correct};if(correct){s.questionIndex++;if(s.questionIndex===3)s.phase='forge';}break;
  }
  case 'deploy':{

@@ -1062,7 +1062,7 @@
       "beacon-brigade": () => renderBeaconPage(metrics),
       sparkbound: () => renderSparkboundPage(metrics),
       "dragon-grove": () => parentPageShell("dragon-grove", `<section class="bq-chemistry-review-panel"><h2>Dragon Grove learning</h2><p>Maths and science answers, corrections, hints, your child’s dragon growth and the Skybound Trials.</p><a class="button button-primary" href="/dragon-grove/?childId=${encodeURIComponent(metrics.profile.id)}">Review dragon journey</a><a class="button button-secondary" href="/dragon-grove/chapter-two/?childId=${encodeURIComponent(metrics.profile.id)}">Review Skybound Trials</a></section>`),
-      skyforge: () => parentPageShell("skyforge", `<section class="bq-chemistry-review-panel"><h2>Skyforge training</h2><p>Paper multiplication answers, corrections and hint use. Photos are available on the device that captured them.</p><a class="button button-primary" href="/skyforge/?childId=${encodeURIComponent(metrics.profile.id)}">Review power codes</a></section>`),
+      skyforge: () => parentPageShell("skyforge", `<section class="bq-chemistry-review-panel"><h2>Skyforge training</h2><p>Review power codes, corrections and hints from each operation.</p><a class="button button-primary" href="/skyforge/?childId=${encodeURIComponent(metrics.profile.id)}">Review power codes</a></section>`),
       icas: () => renderIcasPage(metrics),
       "winter-2026": () => renderWinterPage(metrics),
       records: () => renderRecordsPage(metrics)
@@ -1144,7 +1144,7 @@
         ${parentHubRow("icas", "ICAS answer evidence", "Wrong answers first in a popup", `${metrics.icasQuestions.length} question records`, "clipboard")}
         ${parentHubRow("beacon-brigade", "Beacon Brigade evidence", "Expeditions and original answers", "Corrections and support used", "chart")}
         ${parentHubRow("dragon-grove", "Dragon Grove evidence", "Growth, discoveries and guardian trials", "Answers, choices and saved challenge results", "chart")}
-        ${parentHubRow("skyforge", "Skyforge evidence", "Paper multiplication and tactical expeditions", "Original answers, corrections and hint use", "chart")}
+        ${parentHubRow("skyforge", "Skyforge evidence", "Multiplication and tactical expeditions", "Original answers, corrections and hint use", "chart")}
         ${parentHubRow("sparkbound", "Sparkbound evidence", "Wrong answers first", "Original answers, hints and worked support", "chart")}
         ${parentHubRow("writing", "Writing evidence", "Saved responses and writing signals", `${metrics.writing.length} samples`, "writing")}
         ${parentHubRow("records", "All records", "Complete audit view", "Profiles, attempts, questions and training", "database")}
@@ -2338,7 +2338,7 @@
       physics: ["Bright Quest module", "Physics 101: Advanced Grade 4", "Six animated force chapters, Cockpit Checks and saved evidence reasoning."],
       "beacon-brigade": ["Bright Quest module", "Beacon Brigade", "Five subject expeditions"],
       "dragon-grove": ["Bright Quest module", "Dragon Grove", "Maths, science and a growing dragon’s adventure"],
-      skyforge: ["Bright Quest module", "Skyforge", "Written multiplication and tactical expeditions"],
+      skyforge: ["Bright Quest module", "Skyforge", "Multiplication and tactical expeditions"],
       sparkbound: ["Bright Quest module", "Sparkbound", "Original training answers and support used"],
       icas: ["Bright Quest module", "ICAS Challenge Lab", "Grade 3 maths and spelling attempts with wrong-answer-first evidence."],
       "winter-2026": ["Linked module", "Winter 2026 Training 1", "Open AGMaths without moving its data."],

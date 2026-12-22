@@ -4,11 +4,11 @@ import {createRequire} from 'node:module';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 const require=createRequire(import.meta.url);
-const {chromium}=require(`${process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES}/playwright`);
+const {chromium}=require(`${process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES||'C:/Users/gupta/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules'}/playwright`);
 const origin=process.env.BQ_VERIFY_ORIGIN||'https://bright-quest.pages.dev';
 const out=new URL('../outputs/skyforge/',import.meta.url);
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({executablePath:process.env.BQ_CHROMIUM_PATH||undefined,headless:true});
+const browser=await chromium.launch({executablePath:process.env.BQ_CHROMIUM_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
 const findings={origin,verifiedAt:new Date().toISOString(),authenticated:false,checks:[],errors:[],blockedWrites:[]};
 try {
   for(const [device,width,height] of [['desktop',1440,900],['phone',390,844]]) {

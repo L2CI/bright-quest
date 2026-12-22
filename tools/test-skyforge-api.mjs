@@ -75,7 +75,7 @@ try {
  const question=(await read()).currentQuestion;
  ok(question.a>=10&&question.a<=99&&question.b>=10&&question.b<=99,'initial 2x2 challenge');
  equal(Object.hasOwn(await read(),'questions'),false,'unrevealed question queue excluded');
- equal((await request({body:op(1,{type:'answer',questionId:question.id,answer:String(question.a*question.b)})})).status,400,'paper evidence required');
+ equal((await request({body:op(1,{type:'answer',questionId:question.id,answer:''})})).status,400,'a number is still required');
  equal((await request({body:op(1,{type:'answer',questionId:'wrong',answer:'1',photo:evidence()})})).status,400);
  for(const photo of [{hash:'x',bytes:42},{hash:'b'.repeat(64),bytes:1500001},{hash:'b'.repeat(64),bytes:19}])equal((await request({body:op(1,{type:'answer',questionId:question.id,answer:'1',photo})})).status,400);
  const race=await Promise.all([request({body:op(1,{type:'hint'})}),request({body:op(1,{type:'answer',questionId:question.id,answer:'1',photo:evidence()})})]);
@@ -83,8 +83,8 @@ try {
  const wrong=await command({type:'answer',questionId:question.id,answer:'1',photo:evidence()});
  equal(wrong.questionIndex,0);equal(wrong.lastEvent.correct,false);
  const immutableAttempt=structuredClone(wrong.attempts.at(-1));
- for(let i=0;i<3;i++){const s=await read(),q=s.currentQuestion;await command({type:'answer',questionId:q.id,answer:(q.a*q.b).toLocaleString('en-AU'),photo:evidence(),attemptId:crypto.randomUUID()});}
- const trained=await read();equal(trained.phase,'forge');equal(trained.questionIndex,3);ok(trained.attempts.some(a=>JSON.stringify(a)===JSON.stringify(immutableAttempt)),'wrong attempt preserved');
+ for(let i=0;i<3;i++){const s=await read(),q=s.currentQuestion;await command({type:'answer',questionId:q.id,answer:(q.a*q.b).toLocaleString('en-AU'),attemptId:crypto.randomUUID()});}
+ const trained=await read();equal(trained.phase,'forge');ok(trained.attempts.slice(-3).every(a=>a.correct&&!('photo' in a)),'typed answers earn all three cores');equal(immutableAttempt.photo,evidence(),'legacy photo reference preserved');equal(trained.questionIndex,3);ok(trained.attempts.some(a=>JSON.stringify(a)===JSON.stringify(immutableAttempt)),'wrong attempt preserved');
  equal((await request({body:op(trained.version,{type:'deploy',kit:{cannon:3,armour:3,reactor:3}})})).status,400,'cannot overallocate cores');
  await command({type:'deploy',kit:{cannon:1,armour:1,reactor:1}});
  const stateBeforeFailure=await read();
