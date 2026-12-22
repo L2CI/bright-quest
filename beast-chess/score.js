@@ -3,6 +3,8 @@
 export function score(settings) {
   let ac,
     music,
+    anthem,
+    performing = false,
     fx,
     noise,
     bar = 0,
@@ -21,9 +23,14 @@ export function score(settings) {
     if (!ac) return;
     fx.gain.setTargetAtTime(settings.effects ? 0.58 : 0, ac.currentTime, 0.024);
     music.gain.setTargetAtTime(
-      settings.music ? 0.33 : 0,
+      settings.music && !performing ? 0.33 : 0,
       ac.currentTime,
       0.045,
+    );
+    anthem.gain.setTargetAtTime(
+      settings.music && performing ? 0.64 : 0,
+      ac.currentTime,
+      0.035,
     );
   }
   function wake() {
@@ -36,6 +43,8 @@ export function score(settings) {
         master.connect(ac.destination);
         fx = ac.createGain();
         music = ac.createGain();
+        anthem = ac.createGain();
+        anthem.connect(master);
         fx.connect(master);
         music.connect(master);
         const echo = ac.createDelay(),
@@ -83,7 +92,7 @@ export function score(settings) {
     o.connect(env);
     env.connect(bus);
     o.start(at);
-    if (bus === fx) track(o);
+    if (bus === fx || bus === anthem) track(o);
     o.stop(at + length + 0.02);
   }
   function air(at, freq, duration, gain, end) {
@@ -141,7 +150,7 @@ export function score(settings) {
     [76, 0, 73, 0, 69, 0],
   ];
   function schedule() {
-    if (!ac || ac.state !== "running" || !settings.music) return;
+    if (!ac || performing || ac.state !== "running" || !settings.music) return;
     const unit = 0.318;
     if (next > ac.currentTime + 0.42) return;
     const at = Math.max(next, ac.currentTime + 0.018),
@@ -261,5 +270,101 @@ export function score(settings) {
       );
     }
   }
-  return { wake, sync, sound, cancelMove };
+  // Eight bars in D major. The dancers and the band use the same downbeat.
+  function fanfare() {
+    const start = performance.now();
+    const beat = 60 / 144;
+    if (!ac || ac.state !== "running" || !settings.music)
+      return () => (performance.now() - start) / (1000 * beat);
+    performing = true;
+    sync();
+    const down = ac.currentTime + 0.045;
+    const bars = [
+      [50, 54, 57, 62],
+      [43, 50, 55, 59],
+      [47, 54, 59, 62],
+      [45, 52, 57, 61],
+      [43, 50, 55, 59],
+      [50, 54, 57, 62],
+      [45, 52, 57, 61],
+      [50, 57, 62, 66],
+    ];
+    const melody = [
+      [74, 74, 78, 81, 0, 78, 81, 0],
+      [83, 0, 81, 79, 0, 78, 76, 0],
+      [78, 78, 81, 83, 0, 81, 78, 0],
+      [76, 0, 73, 76, 81, 0, 0, 0],
+      [83, 0, 83, 81, 79, 78, 76, 0],
+      [81, 0, 78, 81, 86, 0, 81, 0],
+      [83, 81, 79, 78, 76, 0, 73, 0],
+      [74, 78, 81, 86, 0, 0, 0, 0],
+    ];
+    for (const [bar, chord] of bars.entries()) {
+      const t = down + bar * 4 * beat;
+      for (const n of chord) {
+        tone(anthem, t, hz(n), 2.12, 0.122, "triangle", hz(n) * 1.002, 0.13);
+        tone(
+          anthem,
+          t,
+          hz(n + 12),
+          1.73,
+          0.059,
+          "sine",
+          hz(n + 12) * 0.997,
+          0.18,
+        );
+      }
+      for (let i = 0; i < 8; i++) {
+        const at = t + (i * beat) / 2,
+          n = melody[bar][i],
+          finale = bar === 7 && i >= 3;
+        if (n) {
+          const length = finale ? 1.92 : melody[bar][i + 1] ? 0.39 : 0.74;
+          tone(anthem, at, hz(n), length, 0.195, "triangle", hz(n), 0.026);
+          tone(
+            anthem,
+            at,
+            hz(n - 12),
+            length,
+            0.09,
+            "sawtooth",
+            hz(n - 12) * 1.002,
+            0.049,
+          );
+          pluck(anthem, at, n + 12, 0.071, length + 0.26);
+        }
+        if (finale && i > 3) continue;
+        if (i % 2 === 0 || finale) {
+          tone(anthem, at, 145, 0.37, 0.38, "sine", 47);
+          tone(anthem, at, hz(chord[0] - 12), 0.62, 0.24, "triangle");
+        }
+        pluck(anthem, at, chord[i % 4] + 12, 0.1, 0.36);
+        if (i % 4 === 2 || i === 7 || finale) {
+          const drum = ac.createBufferSource(),
+            env = ac.createGain(),
+            filter = ac.createBiquadFilter();
+          drum.buffer = noise;
+          filter.type = "highpass";
+          filter.frequency.value = finale ? 5200 : 2300;
+          env.gain.setValueAtTime(finale ? 0.18 : 0.1, at);
+          env.gain.exponentialRampToValueAtTime(
+            0.0001,
+            at + (finale ? 0.96 : 0.19),
+          );
+          drum.connect(filter).connect(env).connect(anthem);
+          track(drum);
+          drum.start(at);
+          drum.stop(at + 1);
+        }
+      }
+    }
+    return () => Math.max(0, (ac.currentTime - down) / beat);
+  }
+  function endFanfare() {
+    if (!performing) return;
+    performing = false;
+    cancelMove();
+    sync();
+  }
+  return { wake, sync, sound, cancelMove, fanfare, endFanfare };
 }

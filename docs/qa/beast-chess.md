@@ -26,6 +26,13 @@ Passed 14 game tests, 97 local browser checks and 286 private route assertions. 
 - After the same clash, `fxg6` sends the Champion to the bench with its wings. The pawn gains three stars. The alternative continuation `d6` leaves the Champion on the board with its trophy after reload.
 - Checked the reverse clash for Black, the reduced-motion and illustrated modes, the gallery for both teams and 60 distinct creature portraits. The test profiles made no requests to learner APIs.
 
+## Two players and victory dance
+
+1. Run `node tools/test-beast-chess.mjs` and `node tools/test-pages-private-routes.mjs`. The latter compiles the current Pages worker for the next steps.
+2. Run `node tools/test-beast-chess-rooms.mjs` against ephemeral Miniflare D1. Verify single-use invites, separate seats, legal moves, stale updates, turn enforcement, finished games, repetition, cancellation and expiry.
+3. Run `node tools/qa-beast-chess.mjs` and `node tools/qa-beast-chess-players.mjs`. Use isolated browser profiles and check the screenshots and recorded victory mix. Verify shared-screen save isolation, flip, single-move Undo, checkmate, replay, both views of an online match and reload into the same seat.
+4. After successful deployment rerun both browser suites with `--live`. The players suite creates one anonymous room and plays four moves from two isolated browsers. Its only allowed API is `/api/beast-chess`. Room actions and screenshots are stored locally without publishing any invitation. The game expires after 24 hours without a move. Do not use real family accounts.
+
 ## Live verification
 
 Run `node tools/qa-beast-chess.mjs --live` after Cloudflare reports success. This repeats the browser run and compares the game files on the public site with this checkout. The test intercepts the native share action and exit destination. It never sends a message or signs into a family account. Device sizes are emulated, with no physical phone coverage.

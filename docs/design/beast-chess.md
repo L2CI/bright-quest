@@ -1,6 +1,18 @@
 # Beast Chess
 
-A public, standalone Bright Quest game for an eight-year-old and a computer opponent. A shared link opens the playable position. No family identity, parent access, tracking or lessons. Default to White, Easy and no timer. Allow undo of a complete turn, optional hints, team choice, restart and independent music and effects. Only this game's browser storage can change.
+A public, standalone Bright Quest game for an eight-year-old playing the computer or a friend. The public link opens the playable position. No family identity, parent access, chat or lessons. Default to White, Easy and no timer. Computer and shared-screen matches are stored only in the player's browser.
+
+## Two players
+
+Open **Menu → Two players**. **Play on this device** uses a separate browser save. White starts, the active side is highlighted and Undo takes back exactly one move. The board stays fixed unless players enable **Flip after each turn**. **Play computer** restores the existing computer game, including its side, difficulty and full-turn Undo.
+
+**Create invite link** opens a game between two browsers. The host gets White. The friend opens the invitation and chooses **Join as Black**. Each browser sees its own side at the bottom. Only the player on turn can move. Hints and unilateral Undo are hidden. A returning player can use the original browser to resume. Keep the invite private until the friend joins.
+
+The Pages Function at `/api/beast-chess` uses an isolated `beast_chess_rooms` table in the existing D1 binding. First creation adds this table if needed. No learner tables, accounts or cookies participate. A room holds seat and invitation digests, a move log, position and draw state, a move counter and expiry. Clients send the invitation from the URL fragment only when claiming a seat. The server accepts one claim and checks each move with chess.js and a conditional update against the current counter. Each room expires after 24 hours without a move. The next room creation removes expired rows. No public matchmaking or player profiles.
+
+## Victory dance
+
+Checkmate brings all 16 members of the winning team, including benched beasts, to a full-screen celebration. The original articulated models step, hop and spin in time with the music. The front row includes Champions. **Replay dance** restarts the music and choreography. **See board** returns to the final position. Reduced motion shows the still team and illustrated mode uses the creature portraits. Draws keep a neutral result.
 
 ## Direction
 

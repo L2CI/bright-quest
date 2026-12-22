@@ -6,6 +6,9 @@ import {
   names,
   icons,
   result,
+  team,
+  boardSide,
+  canUndo,
   restore,
   save,
   rewind,
@@ -20,6 +23,16 @@ import {
   portraitPath as img,
   form,
 } from "./match.js";
+import {
+  inviteURL,
+  readLink,
+  recent,
+  remember,
+  forget,
+  clearLink,
+  requestRoom,
+} from "./rooms.js";
+import { victory } from "./victory.js";
 const $ = (id) => document.getElementById(id);
 let match = restore(),
   stage,
@@ -33,16 +46,23 @@ let match = restore(),
   turn = 0;
 let last = match.game.history({ verbose: true }).at(-1),
   record,
-  outcome = result(match.game, match.side);
+  outcome = result(match.game, match.side, match.mode),
+  view = boardSide(match),
+  room = null,
+  poll,
+  stopDance;
 const board = $("board"),
   panel = $("panel"),
   details = $("details"),
   media = matchMedia("(prefers-reduced-motion: reduce)");
 const audio = (await import("./score.js")).score(match),
   cells = [];
-const enemy = () => (match.side === "w" ? "b" : "w");
-const team = (side) => (side === "w" ? "White" : "Black");
-const isOurs = () => match.side === match.game.turn();
+const enemy = () => (view === "w" ? "b" : "w");
+const isOurs = () =>
+  match.mode === "duo" ||
+  (match.side === match.game.turn() &&
+    (!room || (room.joined && !room.pending && !room.lost)));
+const computerTurn = () => match.mode === "solo" && !isOurs();
 const traits = {
   p: ["Flame crest", "Ice horns", "Jewel spikes"],
   n: ["Sun horns", "Ice wings", "Crystal crown"],
@@ -79,10 +99,7 @@ function toast(message, ms = 2600) {
   toastTimer = setTimeout(() => ($("message").hidden = true), ms);
 }
 function pickCell(s) {
-  return cells[index(s, match.side)];
-}
-function pieceAt(i) {
-  return match.game.get(square(i, match.side));
+  return cells[index(s, view)];
 }
 function current(s) {
   return match.game.get(s);
@@ -182,7 +199,7 @@ function renderBench(arriving = false, landed = false) {
 bench.onclick = () => {
   if (busy || !record.bench.length) return;
   dialog("On the bench", "");
-  for (const color of [enemy(), match.side]) {
+  for (const color of [enemy(), view]) {
     const teamPieces = record.bench.filter((p) => p.color === color);
     if (!teamPieces.length) continue;
     const label = document.createElement("h2");
@@ -199,20 +216,21 @@ bench.onclick = () => {
 };
 function renderBoard(landed = false) {
   const game = match.game;
+  view = boardSide(match);
   record = captureRecord(game.history({ verbose: true }));
   renderBench(false, landed);
-  if (stage) stage.set(game, match.side, record);
+  if (stage) stage.set(game, view, record);
   $("files").innerHTML = Array.from(
     { length: 8 },
-    (_, i) => "<span>" + square(i, match.side)[0] + "</span>",
+    (_, i) => "<span>" + square(i, view)[0] + "</span>",
   ).join("");
   $("ranks").innerHTML = Array.from(
     { length: 8 },
-    (_, i) => "<span>" + square(i * 8, match.side)[1] + "</span>",
+    (_, i) => "<span>" + square(i * 8, view)[1] + "</span>",
   ).join("");
   for (let i = 0; i < 64; i++) {
     const cell = cells[i],
-      sq = square(i, match.side),
+      sq = square(i, view),
       p = game.get(sq);
     cell.dataset.square = sq;
     const wins = record.power.get(sq) || 0;
@@ -254,7 +272,7 @@ function renderBoard(landed = false) {
       (wins ? ", power " + wins + ", " + trait(p.type, wins, champion) : "");
   }
   for (const [id, c] of [
-    ["human", match.side],
+    ["human", view],
     ["rival", enemy()],
   ]) {
     $(id).querySelector("img").src = kingPortrait(c);
@@ -265,7 +283,7 @@ function update() {
   const marks = {},
     game = match.game,
     check = game.isCheck(),
-    player = isOurs();
+    player = game.turn() === view;
   function mark(s, cls, color, opacity) {
     pickCell(s).classList.add(cls);
     marks[s] = [color, opacity];
@@ -315,11 +333,17 @@ function update() {
     ["rival", !player],
   ]) {
     const el = $(id),
-      mine = id === "human";
-    el.classList.toggle(
-      "turn",
-      outcome ? outcome.winner === (mine ? match.side : enemy()) : active,
-    );
+      mine = id === "human",
+      color = mine ? view : enemy();
+    el.querySelector("strong").textContent =
+      match.mode === "duo"
+        ? team(color)
+        : room
+          ? (mine ? "You" : "Friend") + " · " + team(color)
+          : mine
+            ? "You"
+            : "Computer";
+    el.classList.toggle("turn", outcome ? outcome.winner === color : active);
     el.classList.toggle("danger", active && check);
     el.querySelector("small").textContent = outcome
       ? outcome.winner
@@ -327,18 +351,36 @@ function update() {
           ? "Winner"
           : "Checkmate"
         : "Draw"
-      : active && check
-        ? "Check!"
-        : mine
-          ? active
-            ? "Your turn"
-            : team(match.side)
-          : active
-            ? "Thinking…"
-            : levels[match.level];
+      : room?.lost
+        ? "Reconnecting…"
+        : room && !room.joined
+          ? "Waiting…"
+          : room?.pending && mine
+            ? "Sending…"
+            : active && check
+              ? "Check!"
+              : match.mode === "duo"
+                ? active
+                  ? "Your turn"
+                  : "Waiting"
+                : room
+                  ? active
+                    ? mine
+                      ? "Your turn"
+                      : "Their turn"
+                    : "Waiting"
+                  : mine
+                    ? active
+                      ? "Your turn"
+                      : team(match.side)
+                    : active
+                      ? "Thinking…"
+                      : levels[match.level];
   }
-  $("undo").disabled = match.moves.length <= (match.side === "w" ? 0 : 1);
-  $("hint").disabled = busy || !player || !!outcome || !!worker;
+  $("undo").hidden = $("hint").hidden = !!room;
+  $("menu").disabled = busy || !!room?.pending;
+  $("undo").disabled = !canUndo(match);
+  $("hint").disabled = busy || !isOurs() || !!outcome || !!worker || !!room;
 }
 function resetChoice() {
   chosen = null;
@@ -384,15 +426,15 @@ function tap(s) {
     update();
     return;
   }
-  if (current(s)?.color === match.side) {
+  if (current(s)?.color === match.game.turn()) {
     select(s);
     return;
   }
   const legal = options.filter((m) => m.to === s);
   if (legal.length > 1) return promote(legal);
-  if (legal.length) return play(legal[0]);
+  if (legal.length) return submitMove(legal[0]);
   if (chosen) toast("Choose a highlighted square.");
-  else toast("Pick a " + team(match.side).toLowerCase() + " piece.");
+  else toast("Pick a " + team(match.game.turn()).toLowerCase() + " piece.");
 }
 board.addEventListener("pointerdown", (ev) => {
   if (
@@ -413,7 +455,7 @@ board.addEventListener("pointerdown", (ev) => {
     from: cell.dataset.square,
     x: ev.clientX,
     y: ev.clientY,
-    valid: current(cell.dataset.square)?.color === match.side,
+    valid: current(cell.dataset.square)?.color === match.game.turn(),
   };
   board.setPointerCapture(ev.pointerId);
 });
@@ -468,6 +510,11 @@ function invalidate() {
   endDrag();
   resetChoice();
 }
+function submitMove(move) {
+  if (!room) return play(move);
+  if (busy || !isOurs() || outcome) return;
+  syncRoom(room, move.lan);
+}
 function play(move) {
   if (busy || outcome) return;
   const m = takeTurn(match, move);
@@ -512,8 +559,9 @@ function play(move) {
   }
   if (!stage) animateFallback(m, length, next);
   audio.sound("move", m, length, crowned);
-  $("undo").disabled = match.moves.length <= (match.side === "w" ? 0 : 1);
+  $("undo").disabled = !canUndo(match);
   $("hint").disabled = true;
+  $("menu").disabled = true;
   const message =
     names[m.piece] +
     (m.captured
@@ -521,7 +569,7 @@ function play(move) {
       : " to " + m.to);
   say(message);
   timer = setTimeout(() => {
-    outcome = result(match.game, match.side);
+    outcome = result(match.game, match.side, match.mode);
     busy = false;
     renderBoard(!!m.captured);
     const award = crowned
@@ -534,13 +582,13 @@ function play(move) {
     if (award) say(message + ". " + award);
     if (m.captured) toast(award || message, 1900);
     if (outcome) {
-      audio.sound(outcome.winner === match.side ? "win" : "finish");
+      if (!outcome.winner) audio.sound("finish");
       toast(crowned || jumped ? award : outcome.title, 1250);
       timer = setTimeout(
         () => {
-          if (!panel.open && outcome) finish();
+          if (outcome && (room || !panel.open)) finish();
         },
-        media.matches ? 0 : 1050,
+        media.matches ? 0 : 550,
       );
       return;
     }
@@ -556,7 +604,13 @@ function play(move) {
       );
     }
     // Give the child time to see a rare reward before the reply clears it.
-    if (!isOurs() && !panel.open)
+    if (match.mode === "duo") {
+      const nextTurn = team(match.game.turn()) + " to move";
+      if (!m.captured && !match.game.isCheck()) toast(nextTurn, 1300);
+      say(message + ". " + award + " " + nextTurn);
+    }
+    if (room) scheduleSync();
+    if (computerTurn() && !panel.open)
       computer(false, crowned || jumped ? 1800 : 610);
   }, length);
 }
@@ -680,7 +734,8 @@ function animateFallback(m, time, next) {
   }
 }
 function computer(isHint = false, replyDelay = 610) {
-  if (outcome || worker || busy || isHint !== isOurs() || panel.open) return;
+  if (room || outcome || worker || busy || isHint !== isOurs() || panel.open)
+    return;
   const rev = turn,
     fen = match.game.fen(),
     start = performance.now();
@@ -747,6 +802,9 @@ $("undo").onclick = () => {
 };
 
 function dialog(title, html) {
+  stopDance?.();
+  stopDance = null;
+  panel.classList.remove("victory");
   $("title").textContent = title;
   details.innerHTML = html;
   if (!panel.open) panel.showModal();
@@ -783,18 +841,240 @@ function menu() {
   dialog(
     "Game menu",
     button("resume", outcome ? "See result" : "Keep playing", "primary") +
-      group("Computer level", "level", levels, match.level) +
+      button(
+        "players",
+        '<img src="assets/wk.webp" alt="">Two players<img src="assets/bk.webp" alt="">',
+        "players",
+      ) +
+      (match.mode === "solo"
+        ? group("Computer level", "level", levels, match.level)
+        : (match.mode === "duo"
+            ? button(
+                "flip",
+                "Flip after each turn · " + (match.flip ? "On" : "Off"),
+              )
+            : !room.joined
+              ? button("invite", "Show invite")
+              : "") + button("solo", "Play computer")) +
       '<div class="options">' +
       button("music", "Music " + (match.music ? "on" : "off")) +
       button("effects", "Sounds " + (match.effects ? "on" : "off")) +
       "</div>" +
       button("team", "Meet the beasts") +
-      button("new", "New game") +
+      (room ? "" : button("new", "New game")) +
       '<div class="options">' +
       button("share", "Share game", "plain") +
       button("exit", "Exit game", "plain") +
       "</div>",
   );
+}
+function players() {
+  const local = match.mode === "duo" ? match : restore("duo");
+  const saved = !room && recent();
+  dialog(
+    "Two players",
+    '<div class="versus"><img alt="White" src="assets/wk.webp"><b>VS</b><img alt="Black" src="assets/bk.webp"></div>' +
+      "<h2>One device</h2><p>Take turns on this screen. White goes first.</p>" +
+      (local.moves.length && !local.game.isGameOver()
+        ? button("duo", "Continue on this device", "primary") +
+          button("localNew", "New shared game")
+        : button("localStart", "Play on this device", "primary")) +
+      "<h2>Two devices</h2><p>Invite a friend with a private link. No sign-in needed.</p>" +
+      (saved ? button("rejoin", "Return to online game") : "") +
+      (room && !room.joined
+        ? button("invite", "Show invite")
+        : button("host", "Create invite link", "online")) +
+      button("menu", "Back to menu", "plain"),
+  );
+}
+function switchGame(next) {
+  invalidate();
+  clearTimeout(poll);
+  room = null;
+  clearLink();
+  const sound = { music: match.music, effects: match.effects };
+  Object.assign(match, next, sound);
+  last = match.game.history({ verbose: true }).at(-1);
+  outcome = result(match.game, match.side, match.mode);
+  save(match);
+  renderBoard();
+  focus(52);
+  if (outcome) finish();
+  else panel.close();
+  audio.sound("change");
+}
+function newShared() {
+  dialog(
+    "New shared game",
+    "<p>This replaces the shared game on this device. Your computer match stays saved.</p>" +
+      button("localStart", "Start fresh", "primary") +
+      button("players", "Go back"),
+  );
+}
+function openLink(link) {
+  if (!link) return roomError();
+  if (link.seat) return connect(link, "sync");
+  if (!link.invite) return roomError();
+  dialog(
+    "Join a friend",
+    '<div class="versus"><img alt="" src="assets/bk.webp"></div>' +
+      "<p>You’ll play Black on this device. White moves first.</p>" +
+      button("join", "Join as Black", "primary") +
+      button("board", "Go back", "plain"),
+  );
+}
+function roomError() {
+  dialog(
+    "Room unavailable",
+    "<p>That invite has been used or expired. Ask your friend for a new link.</p>" +
+      button("players", "Two players", "primary") +
+      button("board", "Back to board"),
+  );
+}
+function showInvite() {
+  if (!room || room.joined) return;
+  dialog(
+    "Invite a friend",
+    '<div class="versus"><img src="assets/wk.webp" alt="White"><b>VS</b><img src="assets/bk.webp" alt="Black"></div>' +
+      "<p>You’re White. Send this link to one friend to play Black. It expires in 24 hours.</p>" +
+      '<input aria-label="Invite link" id="invite-url" readonly>' +
+      button("copy", "Copy link", "primary") +
+      (navigator.share ? button("send", "Share invite") : "") +
+      '<p role="status">Waiting for your friend…</p>' +
+      button("cancel", "Cancel invite", "plain"),
+  );
+  $("invite-url").value = inviteURL(room);
+  $("invite-url").onclick = () => $("invite-url").select();
+}
+async function connect(link, action) {
+  invalidate();
+  clearTimeout(poll);
+  const rev = turn;
+  const target = { ...link, seat: link.seat || crypto.randomUUID() };
+  dialog("Connecting…", "<p>Getting the board ready…</p>");
+  $("close").disabled = true;
+  try {
+    const data = await requestRoom(target, action);
+    if (rev !== turn || !panel.open) return;
+    clearTimeout(poll);
+    room = target;
+    room.joined = data.joined;
+    remember(room);
+    Object.assign(match, {
+      mode: "online",
+      side: data.side,
+      moves: [],
+      game: new Chess(),
+      flip: false,
+    });
+    applyMoves(data.moves);
+    if (!data.joined) showInvite();
+    else if (outcome) finish();
+    else {
+      panel.close();
+      toast("You play " + team(data.side));
+    }
+    scheduleSync();
+  } catch (e) {
+    if (rev !== turn || !panel.open) return;
+    if (e.status === 404) {
+      forget(target);
+      roomError();
+    } else {
+      dialog(
+        "Connection lost",
+        "<p>Check your connection and try again.</p>" +
+          button("retry", "Retry", "primary") +
+          button("board", "Back to board"),
+      );
+      details.querySelector('[data-cmd="retry"]').onclick = (ev) => {
+        ev.stopPropagation();
+        connect(target, action === "create" ? "sync" : action);
+      };
+    }
+  } finally {
+    $("close").disabled = false;
+  }
+}
+const unpack = (move) => ({
+  from: move.slice(0, 2),
+  to: move.slice(2, 4),
+  promotion: move[4],
+});
+function applyMoves(moves) {
+  resetChoice();
+  match.game = new Chess();
+  match.moves = [];
+  last = null;
+  for (const move of moves) last = takeTurn(match, unpack(move));
+  outcome = result(match.game, match.side, match.mode);
+  renderBoard();
+  focus(52);
+}
+function scheduleSync() {
+  clearTimeout(poll);
+  if (!room || outcome || busy || room.pending || document.hidden) return;
+  poll = setTimeout(
+    () => syncRoom(room),
+    room.lost ? 4000 : isOurs() ? 12000 : 1800,
+  );
+}
+document.addEventListener("visibilitychange", scheduleSync);
+async function syncRoom(target, move) {
+  if (!target || target !== room || busy || target.pending || outcome) return;
+  clearTimeout(poll);
+  const rev = ++turn;
+  target.pending = !!move;
+  if (move) update();
+  try {
+    const data = await requestRoom(target, move ? "move" : "sync", {
+      ply: match.moves.length,
+      move,
+    });
+    if (room !== target || rev !== turn || (!move && target.pending)) return;
+    target.pending = false;
+    target.lost = false;
+    if (data.joined && !target.joined) {
+      target.joined = true;
+      remember(target);
+      if (panel.open && $("invite-url")) panel.close();
+      toast("Your friend joined! White to move.");
+    }
+    if (data.moves.length !== match.moves.length) remember(target);
+    if (data.moves.length === match.moves.length + 1) {
+      endDrag();
+      play(unpack(data.moves.at(-1)));
+    } else if (data.moves.length > match.moves.length) {
+      applyMoves(data.moves);
+      if (outcome) finish();
+    } else update();
+  } catch (e) {
+    if (room !== target || rev !== turn || (!move && target.pending)) return;
+    target.pending = false;
+    if (e.status === 404) {
+      forget(target);
+      switchGame(restore());
+      roomError();
+      return;
+    }
+    target.lost = true;
+    resetChoice();
+    update();
+    toast("Reconnecting to your friend…");
+  }
+  scheduleSync();
+}
+async function cancelInvite() {
+  const target = room;
+  if (!target || target.joined) return;
+  try {
+    await requestRoom(target, "cancel");
+    if (target !== room) return;
+    forget(target);
+    switchGame(restore());
+  } catch {
+    if (target === room) syncRoom(target);
+  }
 }
 function teamList(color = match.side, preview = 0) {
   const champion = preview === 4;
@@ -851,7 +1131,7 @@ function promote(moves) {
           button(
             "promote" + m.promotion,
             '<img alt="" src="' +
-              img(match.side, m.promotion, next.power, next.champion) +
+              img(m.color, m.promotion, next.power, next.champion) +
               '">' +
               names[m.promotion] +
               " · " +
@@ -865,6 +1145,42 @@ function promote(moves) {
 function finish() {
   $("message").hidden = true;
   const pic = outcome.winner || match.side;
+  if (outcome.winner) {
+    const cast = match.game
+      .board()
+      .flat()
+      .filter((p) => p?.color === pic)
+      .map((p) => ({
+        type: p.type,
+        color: pic,
+        power: record.power.get(p.square) || 0,
+        champion: record.champions.has(p.square),
+      }));
+    cast.sort(
+      (a, b) =>
+        Number(b.champion) - Number(a.champion) ||
+        "kqnbrp".indexOf(a.type) - "kqnbrp".indexOf(b.type),
+    );
+    cast.push(...record.bench.filter((p) => p.color === pic));
+    dialog(
+      outcome.title,
+      '<p class="laurels">' +
+        (match.mode === "solo" ? team(pic) + " · " : "") +
+        "Checkmate</p>" +
+        '<div id="dance" role="img" aria-label="The whole ' +
+        team(pic) +
+        ' team celebrates"></div>' +
+        '<div class="encore">' +
+        button("board", "See board") +
+        button("dance", "Replay dance") +
+        button("new", room ? "Two players" : "Play again", "primary") +
+        "</div>" +
+        button("danceSound", match.music ? "Music on" : "Music off", "music"),
+    );
+    panel.classList.add("victory");
+    stopDance = victory($("dance"), cast, stage, audio, media.matches);
+    return;
+  }
   dialog(
     outcome.title,
     '<img class="winner" alt="" src="' +
@@ -890,6 +1206,8 @@ function start(side) {
   audio.sound("change");
 }
 function newGame() {
+  if (room) return players();
+  if (match.mode === "duo") return outcome ? start("w") : newShared();
   dialog(
     "New game",
     (match.moves.length && !outcome
@@ -914,12 +1232,61 @@ details.onclick = async (ev) => {
   if (!cmd) return;
   if (cmd === "resume") return outcome ? finish() : panel.close();
   if (cmd === "board") return panel.close();
+  if (cmd === "dance") return finish();
+  if (cmd === "danceSound") {
+    match.music = !match.music;
+    soundState();
+    save(match);
+    if (match.music) finish();
+    else ev.target.textContent = "Music off";
+    return;
+  }
+  if (cmd === "players") return players();
+  if (cmd === "localNew") return newShared();
+  if (cmd === "localStart")
+    return switchGame({ ...restore("duo"), game: new Chess(), moves: [] });
+  if (cmd === "duo") return switchGame(restore("duo"));
+  if (cmd === "solo") return switchGame(restore("solo"));
+  if (cmd === "flip") {
+    match.flip = !match.flip;
+    resetChoice();
+    save(match);
+    renderBoard();
+    panel.close();
+    return;
+  }
+  if (cmd === "host")
+    return connect(
+      { id: crypto.randomUUID(), invite: crypto.randomUUID() },
+      "create",
+    );
+  if (cmd === "rejoin") return openLink(recent());
+  if (cmd === "join") return connect(readLink(), "join");
+  if (cmd === "invite") return showInvite();
+  if (cmd === "cancel") return cancelInvite();
+  if (cmd === "copy" || cmd === "send") {
+    const url = $("invite-url").value;
+    try {
+      if (cmd === "send")
+        await navigator.share({ title: "Play Beast Chess with me", url });
+      else {
+        await navigator.clipboard.writeText(url);
+        ev.target.textContent = "Link copied!";
+      }
+    } catch (e) {
+      if (e.name !== "AbortError") {
+        $("invite-url")?.select();
+        ev.target.textContent = "Copy the selected link";
+      }
+    }
+    return;
+  }
   if (cmd === "new") return newGame();
   if (cmd.startsWith("start")) return start(cmd.at(-1));
   if (cmd.startsWith("promote")) {
     const m = options.find((m) => m.promotion === cmd.at(-1));
     panel.close();
-    if (m) play(m);
+    if (m) submitMove(m);
     return;
   }
   if (cmd === "team") return teamList();
@@ -969,6 +1336,7 @@ details.onclick = async (ev) => {
     ?.focus({ preventScroll: true });
 };
 $("menu").onclick = () => {
+  if (busy || room?.pending) return;
   if (worker) {
     worker.terminate();
     worker = null;
@@ -980,20 +1348,32 @@ $("menu").onclick = () => {
   menu();
 };
 $("close").onclick = () => panel.close();
+panel.addEventListener("cancel", (e) => {
+  if ($("close").disabled) e.preventDefault();
+});
 panel.addEventListener("close", () => {
+  if (!room && location.hash) clearLink();
+  stopDance?.();
+  stopDance = null;
+  panel.classList.remove("victory");
   if (busy) return;
   update();
-  if (!isOurs() && !outcome) computer();
+  if (computerTurn() && !outcome) computer();
+  if (room) scheduleSync();
 });
 media.addEventListener("change", () => {
   if (!busy) update();
 });
 function fallback() {
+  const dancing = !!stopDance;
+  stopDance?.();
+  stopDance = null;
   stage?.stop();
   stage = null;
   $("table").classList.add("flat");
   $("stage").hidden = true;
   renderBoard();
+  if (dancing) finish();
 }
 try {
   const { makeStage } = await import("./stage.js");
@@ -1004,5 +1384,10 @@ try {
   fallback();
 }
 $("loading").hidden = true;
-if (outcome) finish();
-else if (!isOurs()) computer();
+window.addEventListener("hashchange", () => {
+  if (readLink()) location.reload();
+});
+const initialLink = readLink();
+if (initialLink) openLink(initialLink);
+else if (outcome) finish();
+else if (computerTurn()) computer();

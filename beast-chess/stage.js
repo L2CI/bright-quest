@@ -540,6 +540,7 @@ export function makeStage(canvas, onLost) {
   const table = canvas.parentElement;
   function resize() {
     if (stopped) return;
+    if (dancing) return dancing();
     const rect = table.getBoundingClientRect(),
       width = canvas.clientWidth,
       height = canvas.clientHeight;
@@ -577,6 +578,7 @@ export function makeStage(canvas, onLost) {
     renderer.setSize(width, height, false);
     draw(performance.now());
   }
+  let dancing = null;
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   observer.observe(table);
@@ -811,7 +813,9 @@ export function makeStage(canvas, onLost) {
   function frameLoop(now) {
     if (stopped) return;
     raf = requestAnimationFrame(frameLoop);
-    if (moving || now - last >= (motion ? 54 : 240)) {
+    if (dancing) {
+      dancing();
+    } else if (moving || now - last >= (motion ? 54 : 240)) {
       draw(now);
       last = now;
     }
@@ -820,6 +824,117 @@ export function makeStage(canvas, onLost) {
   return {
     set,
     highlight,
+    dance(container, cast, clock, reduced) {
+      const concert = new T.Scene(),
+        lens = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
+      lights(concert);
+      lens.position.z = 12;
+      const troupe = cast.map(({ type, color, power, champion }) => {
+        const beast = createBeast(type, color, power, champion);
+        beast.j.base.visible = false;
+        beast.j.pose.position.y = 0;
+        const shade = new T.Mesh(shadowGeometry, shadowMaterial);
+        shade.rotation.x = PI / 2;
+        shade.scale.y = 0.16;
+        concert.add(beast.root, shade);
+        return { beast, shade };
+      });
+      const anchor = canvas.nextSibling;
+      container.append(canvas);
+      let width,
+        height,
+        prev = -1;
+      dancing = () => {
+        const beat = reduced ? 0 : Math.min(32, clock());
+        const w = canvas.clientWidth,
+          h = canvas.clientHeight;
+        if (!w || !h) return;
+        if (w !== width || h !== height) {
+          width = w;
+          height = h;
+          renderer.setPixelRatio(
+            Math.min(devicePixelRatio, 2, 1800 / Math.max(w, h)),
+          );
+          renderer.setSize(w, h, false);
+          lens.left = -w / 2;
+          lens.right = w / 2;
+          lens.top = h / 2;
+          lens.bottom = -h / 2;
+          lens.position.z = 4 * w;
+          lens.far = 8 * w;
+          lens.updateProjectionMatrix();
+        } else if (beat === prev) return;
+        prev = beat;
+        const rows =
+          w / h < 1.13 ? [4, 4, 4, 4] : w / h > 2.6 ? [7, 9] : [4, 6, 6];
+        const unit = Math.min(
+          w / Math.max(5.25, rows.at(-1) + 0.35),
+          h / (rows.length + 0.62),
+        );
+        const spacing = Math.min(
+          unit * 1.47,
+          (h - 1.66 * unit) / (rows.length - 1),
+        );
+        let i = 0;
+        for (const [row, count] of rows.entries()) {
+          const size =
+            unit *
+            (row === 0 && count === 4 ? 1.19 : count === 4 ? 1.09 : 0.97);
+          const base = (row - (rows.length - 1) / 2) * spacing - 0.65 * unit;
+          for (let n = 0; n < count; n++, i++) {
+            const { beast: b, shade } = troupe[i];
+            const col =
+              (n % 2 ? -1 : 1) *
+              (Math.floor(n / 2) + (count % 2 ? (n % 2 ? 1 : 0) : 0.5));
+            const phase = beat - row * 0.14 - Math.abs(col) * 0.07;
+            const dancingNow = !reduced && beat < 32;
+            const rhythm = dancingNow ? Math.max(0, phase) : 0;
+            const stride = sin(PI * rhythm),
+              swing = sin(PI * rhythm * 0.5);
+            const hop = Math.abs(stride);
+            const leap = rhythm % 8 >= 6 ? 0.36 : 0.19;
+            const turn = smooth(clamp(((rhythm % 8) - 5.75) / 1.35)) * 2 * PI;
+            const x =
+              unit * (col * (count === 4 ? 1.25 : 0.96) + 0.084 * swing);
+            const y = base + size * leap * hop;
+            b.root.position.set(x, y, (rows.length - row) * 1.8 * unit);
+            b.root.scale.setScalar(size);
+            b.root.scale.y *= 0.94 + 0.1 * hop;
+            animateBeast(
+              b,
+              rhythm,
+              dancingNow ? 0.93 : 0,
+              0,
+              0.58 + hop * 0.4,
+              PI * rhythm,
+            );
+            b.j.pose.rotation.x = 0.05 + 0.13 * stride;
+            b.j.pose.rotation.y = b.home * 0.57 + swing * 0.48 + turn;
+            b.j.body.rotation.z = 0.17 * stride;
+            b.j.head.rotation.z = 0.21 * swing;
+            if (b.j.trunk) b.j.trunk.rotation.z = 0.9 + 0.68 * stride;
+            for (const d of [-1, 1]) {
+              const arm = b.j["arm" + d];
+              if (arm) arm.rotation.z = d * 1.48 + 0.82 * stride;
+            }
+            shade.position.set(
+              x,
+              base - 0.01 * size,
+              b.root.position.z - 0.7 * size,
+            );
+            shade.scale.set(size * (1 - hop * 0.22), 1, size * 0.18);
+          }
+        }
+        renderer.clear();
+        renderer.render(concert, lens);
+      };
+      dancing();
+      return () => {
+        dancing = null;
+        table.insertBefore(canvas, anchor);
+        resize();
+      };
+    },
     play(move, time, seat, next) {
       moving = {
         move,

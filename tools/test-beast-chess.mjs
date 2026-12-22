@@ -8,6 +8,8 @@ import {
   save,
   takeTurn,
   rewind,
+  boardSide,
+  canUndo,
   result,
   castleRook,
   captureSquare,
@@ -278,8 +280,47 @@ test("the same winner and title are shown from either seat", () => {
       const end = result(g, seat);
       assert.equal(end.winner, winner);
       assert.equal(end.title, seat === winner ? "You win!" : "Computer wins");
+      for (const mode of ["duo", "online"])
+        assert.equal(
+          result(g, seat, mode).title,
+          winner === "w" ? "White wins!" : "Black wins!",
+        );
     }
   }
+});
+test("pass and play uses a separate history and a one-move Undo", () => {
+  const storage = new Map();
+  global.localStorage = {
+    getItem: (k) => storage.get(k),
+    setItem: (k, v) => storage.set(k, v),
+    removeItem: (k) => storage.delete(k),
+  };
+  const solo = restore();
+  takeTurn(solo, "e4");
+  takeTurn(solo, "e5");
+  save(solo);
+  const duo = restore("duo");
+  assert.equal(canUndo(duo), false);
+  takeTurn(duo, "f3");
+  assert.equal(boardSide(duo), "w");
+  duo.flip = true;
+  assert.equal(boardSide(duo), "b");
+  save(duo);
+  const loaded = restore();
+  assert.equal(loaded.mode, "duo");
+  assert.equal(loaded.flip, true);
+  assert.equal(canUndo(loaded), true);
+  takeTurn(loaded, "e5");
+  rewind(loaded);
+  assert.deepEqual(loaded.moves, ["f2f3"]);
+  assert.equal(boardSide(loaded), "b");
+  assert.deepEqual(restore("solo").moves, solo.moves);
+  assert.equal(canUndo({ ...duo, mode: "online" }), false);
+  assert.equal(save({ ...duo, mode: "online" }), false);
+  save(solo);
+  assert.deepEqual(restore().moves, solo.moves);
+  assert.deepEqual(restore("duo").moves, duo.moves);
+  delete global.localStorage;
 });
 test("game-only resume preserves history, repetition and undo as White or Black", () => {
   const data = new Map([["other", "unrelated"]]);

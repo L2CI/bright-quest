@@ -467,6 +467,65 @@ h1 {
   padding: 8px 5px;
   font-size: 15px;
 }
+#details .players {
+  font:
+    21px Lilita,
+    sans-serif;
+  background: linear-gradient(#216475, #183056);
+  color: #ffe4a4;
+  padding: 2px 8px;
+  gap: 14px;
+}
+.players img {
+  width: 46px;
+}
+.versus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: radial-gradient(ellipse, #42b99955, transparent 72%);
+}
+.versus img {
+  width: min(94px, 22vw, 14dvh);
+  filter: drop-shadow(0 5px 4px #001a2966);
+}
+.versus b {
+  color: #ffda72;
+  font:
+    30px Lilita,
+    sans-serif;
+  transform: rotate(-8deg);
+}
+#details:has(.versus) {
+  gap: 11px;
+}
+#details .online {
+  font:
+    20px Lilita,
+    sans-serif;
+  background: linear-gradient(#24a38b, #126761);
+}
+#invite-url {
+  font:
+    16px Nunito,
+    sans-serif;
+  color: #143e45;
+  background: #fffae3;
+  border: 0;
+  padding: 12px;
+  border-radius: 12px;
+  min-width: 0;
+  width: 100%;
+}
+.player strong {
+  text-wrap: balance;
+}
+@media (max-width: 580px) {
+  main:has(#undo[hidden]) .player strong {
+    font-size: 14px;
+  }
+}
 #details [aria-pressed="true"] {
   border: 2px solid #ffda64;
   background: #247765;
@@ -1047,6 +1106,167 @@ button#bench {
 @media (max-height: 599px) and (min-aspect-ratio: 1381/1000) {
   main:has(#bench:not([hidden])) #message {
     left: 50%;
+  }
+}
+dialog.victory {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: max(14px, env(safe-area-inset-top)) 12px
+    max(16px, env(safe-area-inset-bottom));
+  color: #ffecb2;
+  background:
+    radial-gradient(ellipse at 50% 53%, transparent 15%, #00202edb 94%),
+    linear-gradient(#062d48aa, #07838444 42%, #043844dd 85%),
+    url(assets/valley.webp) center/cover;
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+.victory[open] {
+  display: flex;
+  flex-direction: column;
+}
+.victory #dialogbar {
+  justify-content: center;
+  margin: 0;
+  z-index: 2;
+}
+.victory #title {
+  font-size: clamp(32px, min(9vw, 10dvh), 96px);
+  color: #ffe486;
+  text-shadow:
+    0 3px #ab5316,
+    0 5px #502c23,
+    0 8px 24px #082941;
+}
+.victory #close {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+}
+.victory #details {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.victory #details .laurels {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: clamp(14px, 2.5dvh, 24px);
+  color: white;
+  text-shadow: 0 2px 6px #00151b;
+}
+#dance {
+  position: relative;
+  width: min(100%, 150dvh);
+  justify-self: center;
+  background: radial-gradient(ellipse at 50% 56%, #ffd9656b, #159b9800 71%);
+}
+#dance canvas {
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  transform: none;
+}
+.encore {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: center;
+  z-index: 2;
+}
+#details .encore button {
+  font:
+    clamp(15px, 2.6dvh, 24px) Lilita,
+    sans-serif;
+  padding: 9px clamp(8px, 2vw, 30px);
+  min-height: 46px;
+}
+#details .music {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  font-size: 14px;
+  z-index: 3;
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confetti i {
+  position: absolute;
+  width: clamp(4px, 0.6vw, 10px);
+  height: clamp(10px, 1.3vw, 24px);
+  border-radius: 35% 2%;
+  top: -5%;
+  animation: flutter linear 3 both;
+}
+@keyframes flutter {
+  from {
+    transform: translate(-6vw, 0) rotate(30deg);
+  }
+  50% {
+    transform: translate(5vw, 55dvh) rotate(420deg) rotateY(300deg);
+  }
+  to {
+    transform: translate(-3vw, 112dvh) rotate(810deg) rotateY(690deg);
+  }
+}
+#dance.illustrated {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  place-items: center;
+}
+.illustrated img {
+  max-height: 100%;
+  max-width: 100%;
+  animation: skip 0.83333s ease-in-out 16;
+}
+@keyframes skip {
+  0%,
+  50%,
+  100% {
+    transform: translateY(6%);
+  }
+  25% {
+    transform: translate(-6%, -13%) rotate(-14deg);
+  }
+  75% {
+    transform: translate(6%, -13%) rotate(14deg);
+  }
+}
+@media (max-width: 700px) {
+  dialog.victory {
+    padding-top: max(70px, calc(env(safe-area-inset-top) + 60px));
+  }
+  .encore {
+    gap: 6px;
+  }
+  #details .encore button {
+    font-size: clamp(13px, 4vw, 18px);
+    padding-inline: 6px;
+  }
+}
+@media (max-height: 470px) and (orientation: landscape) {
+  dialog.victory {
+    padding-block: 10px;
+  }
+  .victory #details {
+    gap: 4px;
+  }
+  .victory #details .laurels {
+    font-size: 12px;
+  }
+  #details .encore button {
+    min-height: 36px;
+    padding-block: 5px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

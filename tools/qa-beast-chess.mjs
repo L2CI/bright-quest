@@ -632,6 +632,13 @@ try {
     "Fallback available without WebGL",
   );
   await snap("fallback");
+  await setGame(["f3", "e5", "g4", "Qh4#"]);
+  ok(
+    (await page.locator("#dance.illustrated img").count()) === 16 &&
+      !(await page.locator(".confetti").count()),
+    "All sixteen winners appear without motion or WebGL",
+  );
+  await setGame([]);
   await click("d2");
   await click("d4");
   await turn(2);
@@ -659,12 +666,13 @@ try {
   await setGame(["e4", "d5"]);
   await click("e4");
   await click("d5");
-  await wait(1100);
-  await snap("walking-fallback");
+  await page.locator('.moving img[src="assets/wp1.webp"]').waitFor();
   ok(
     (await page.locator('.moving img[src="assets/wp1.webp"]').count()) === 1,
     "Illustrated capture animates into the first evolved portrait",
   );
+  await wait(950);
+  await snap("walking-fallback");
   await page.locator("#rest img").waitFor();
   ok(
     (await cell("d5").locator('img[src="assets/wp1.webp"]').count()) === 1,
@@ -699,6 +707,8 @@ try {
       "game.js",
       "match.js",
       "opponent.js",
+      "rooms.js",
+      "victory.js",
       "score.js",
       "stage.js",
       "creatures.js",

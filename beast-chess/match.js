@@ -26,13 +26,21 @@ export function index(s, side = "w") {
   const n = (8 - Number(s[1])) * 8 + s.charCodeAt(0) - 97;
   return side === "w" ? n : 63 - n;
 }
-export function result(game, side) {
-  if (game.isCheckmate())
+export const team = (side) => (side === "w" ? "White" : "Black");
+export function result(game, side, mode = "solo") {
+  if (game.isCheckmate()) {
+    const winner = game.turn() === "w" ? "b" : "w";
     return {
-      title: game.turn() === side ? "Computer wins" : "You win!",
+      title:
+        mode !== "solo"
+          ? team(winner) + " wins!"
+          : winner === side
+            ? "You win!"
+            : "Computer wins",
       text: "Checkmate",
-      winner: game.turn() === "w" ? "b" : "w",
+      winner,
     };
+  }
   const draw = game.isStalemate()
     ? "Stalemate"
     : game.isInsufficientMaterial()
@@ -45,8 +53,18 @@ export function result(game, side) {
   return draw ? { title: "It’s a draw!", text: draw } : null;
 }
 const key = "brightquest.beast-chess.v1";
-export function restore() {
+const slot = (mode) => (mode === "duo" ? key + ".duo" : key);
+function activeMode() {
+  try {
+    return localStorage.getItem(key + ".mode") === "duo" ? "duo" : "solo";
+  } catch {
+    return "solo";
+  }
+}
+export function restore(mode = activeMode()) {
   const fresh = {
+    mode,
+    flip: false,
     side: "w",
     level: 0,
     music: true,
@@ -55,7 +73,7 @@ export function restore() {
     game: new Chess(),
   };
   try {
-    const data = JSON.parse(localStorage.getItem(key));
+    const data = JSON.parse(localStorage.getItem(slot(mode)));
     if (
       !data ||
       !["w", "b"].includes(data.side) ||
@@ -75,7 +93,9 @@ export function restore() {
       });
     }
     return {
-      side: data.side,
+      mode,
+      flip: mode === "duo" && data.flip === true,
+      side: mode === "duo" ? "w" : data.side,
       level: Number(data.level),
       music: data.music !== false,
       effects: data.effects !== false,
@@ -86,23 +106,34 @@ export function restore() {
     return fresh;
   }
 }
-export function save({ side, level, music, effects, moves }) {
+export function save({ mode, flip, side, level, music, effects, moves }) {
+  if (mode === "online") return false;
   try {
-    localStorage.setItem(
-      key,
-      JSON.stringify({ side, level, music, effects, moves }),
-    );
+    const data = { side, level, music, effects, moves };
+    if (mode === "duo") data.flip = flip;
+    localStorage.setItem(slot(mode), JSON.stringify(data));
+    if (mode === "duo") localStorage.setItem(key + ".mode", "duo");
+    else if (activeMode() === "duo") localStorage.removeItem(key + ".mode");
     return true;
   } catch {
     return false;
   }
 }
+export const canUndo = (match) =>
+  match.mode !== "online" &&
+  match.moves.length > (match.mode !== "duo" && match.side === "b" ? 1 : 0);
+export const boardSide = (match) =>
+  match.mode === "duo" && match.flip ? match.game.turn() : match.side;
 export function rewind(match) {
-  if (match.moves.length <= (match.side === "b" ? 1 : 0)) return;
+  if (!canUndo(match)) return;
   do {
     match.game.undo();
     match.moves.pop();
-  } while (match.game.turn() !== match.side && match.moves.length);
+  } while (
+    match.mode !== "duo" &&
+    match.game.turn() !== match.side &&
+    match.moves.length
+  );
 }
 export function takeTurn(match, move) {
   const actual = match.game.move(move);
